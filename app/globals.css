@@ -1,0 +1,40 @@
+/* app/globals.css */
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --font-sans: 'Plus Jakarta Sans', sans-serif;
+}
+
+html {
+  background-color: #F8FAFC; /* Crisp Slate-50 light canvas */
+  color: #0f172a; /* Dark slate */
+  transition: background-color 0.2s ease, color 0.2s ease;
+  font-family: var(--font-sans), sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.dark {
+  background-color: #000000; /* Deep pitch black */
+  color: #f4f4f5; /* Zinc 100 */
+}
+
+body {
+  background-color: transparent !important; /* Prevents background overrides */
+}
+
+/* Minimalist scrollbars */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 8px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #2d2d30;
+}
