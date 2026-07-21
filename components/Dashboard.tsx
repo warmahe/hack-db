@@ -517,21 +517,18 @@ export default function Dashboard() {
             )}
           </div>
 
-          {/* ── Right: context panel (span 4) ── */}
-          <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
-            <TodoList />
-
-            {/* Upcoming deadlines mini-list */}
+          {/* ── Right: upcoming deadlines only ── */}
+          <div className="lg:col-span-4 lg:sticky lg:top-20">
             {events.filter(e => {
               const d = differenceInDays(parseISO(e.registration_deadline), new Date());
               const past = isPast(parseISO(e.registration_deadline)) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
               return !past && d >= 0 && d <= 14;
-            }).length > 0 && (
+            }).length > 0 ? (
               <div className="card p-4">
                 <h4 className="text-xs font-semibold mb-3" style={{ color: 'var(--text-secondary)' }}>
                   Upcoming deadlines
                 </h4>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {events
                     .filter(e => {
                       const d = differenceInDays(parseISO(e.registration_deadline), new Date());
@@ -539,16 +536,24 @@ export default function Dashboard() {
                       return !past && d >= 0 && d <= 14;
                     })
                     .sort((a, b) => new Date(a.registration_deadline).getTime() - new Date(b.registration_deadline).getTime())
-                    .slice(0, 5)
+                    .slice(0, 7)
                     .map(e => {
                       const d = differenceInDays(parseISO(e.registration_deadline), new Date());
                       return (
-                        <div key={e.id} className="flex items-center justify-between gap-2">
+                        <div key={e.id} className="flex items-center gap-2">
+                          <span
+                            style={{
+                              flexShrink: 0,
+                              width: '6px', height: '6px',
+                              borderRadius: '50%',
+                              background: d <= 3 ? '#ef4444' : d <= 7 ? '#f59e0b' : 'var(--border-strong)',
+                            }}
+                          />
                           <span className="text-xs truncate flex-1" style={{ color: 'var(--text-primary)' }}>
                             {e.event_name}
                           </span>
                           <span
-                            className="text-xs shrink-0"
+                            className="text-xs shrink-0 font-medium"
                             style={{ color: d <= 3 ? '#dc2626' : 'var(--text-tertiary)' }}
                           >
                             {d === 0 ? 'Today' : `${d}d`}
@@ -559,8 +564,23 @@ export default function Dashboard() {
                   }
                 </div>
               </div>
+            ) : (
+              <div className="card p-4 text-center">
+                <p style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>No deadlines in the next 2 weeks</p>
+              </div>
             )}
           </div>
+        </div>
+
+        {/* ── Daily Focus — full-width section ── */}
+        <div
+          style={{
+            marginTop: '40px',
+            paddingTop: '32px',
+            borderTop: '1px solid var(--border)',
+          }}
+        >
+          <TodoList />
         </div>
       </main>
 
