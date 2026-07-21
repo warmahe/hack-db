@@ -2,7 +2,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, Check, CornerDownLeft } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
+import { Plus, Trash2, Check, CornerDownLeft, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 
 export interface TodoItem {
@@ -19,7 +20,6 @@ const P = {
   low:    { label: 'Low',    dot: '#9ca3af', text: '#6b7280', bg: 'var(--surface-2)' },
 };
 
-// SVG ring for completion
 function Ring({ pct }: { pct: number }) {
   const r = 18;
   const circ = 2 * Math.PI * r;
@@ -45,62 +45,170 @@ export default function TodoList() {
   const [input, setInput] = useState('');
   const [priority, setPriority] = useState<TodoItem['priority']>('medium');
   const [note, setNote] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  
+  const isInitialLoad = useRef(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Load from localStorage
+  // Fetch initial data from Supabase
   useEffect(() => {
-    try {
-      const t = localStorage.getItem('wh_todos');
-      const n = localStorage.getItem('wh_daily_note');
-      if (t) setTodos(JSON.parse(t));
-      if (n) setNote(n);
-    } catch {}
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        // Fetch todos
+        const { data: todosData, error: todosError } = await supabase
+          .from('todos')
+          .select('*')
+          .order('created_at', { ascending: false });
+        
+        if (todosError) throw todosError;
+        if (todosData) setTodos(todosData);
+
+        // Fetch daily note singleton
+        const { data: noteData, error: noteError } = await supabase
+          .from('daily_notes')
+          .select('note')
+          .eq('id', 'daily_note_singleton')
+          .single();
+
+        if (noteError && noteError.code !== 'PGRST116') {
+          // Ignore "no rows found" error code PGRST116
+          throw noteError;
+        }
+
+        if (noteData) {
+          setNote(noteData.note);
+        }
+      } catch (err) {
+        console.error('Error fetching todos/notes:', err);
+      } finally {
+        setIsLoading(false);
+        isInitialLoad.current = false;
+      }
+    }
+    loadData();
   }, []);
 
-  const persist = (next: TodoItem[]) => {
-    setTodos(next);
-    localStorage.setItem('wh_todos', JSON.stringify(next));
-  };
+  // Debounced auto-save effect for Daily Notes
+  useEffect(() => {
+    if (isInitialLoad.current) return;
 
-  const saveNote = (v: string) => {
-    setNote(v);
-    localStorage.setItem('wh_daily_note', v);
-  };
+    const delayDebounceFn = setTimeout(async () => {
+      setIsSavingNote(true);
+      try {
+        const { error } = await supabase
+          .from('daily_notes')
+          .upsert({
+            id: 'daily_note_singleton',
+            note: note,
+            updated_at: new Date().toISOString()
+          });
+        
+        if (error) throw error;
+      } catch (err) {
+        console.error('Failed to save daily note:', err);
+      } finally {
+        setIsSavingNote(false);
+      }
+    }, 8000); // 800ms debounce interval
 
-  const add = (e: React.FormEvent) => {
+    return () => clearTimeout(delayDebounceFn);
+  }, [note]);
+
+  // Insert a task
+  const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;
-    persist([
-      { id: Date.now().toString(36), text, is_completed: false, priority, created_at: new Date().toISOString() },
-      ...todos,
-    ]);
-    setInput('');
-    inputRef.current?.focus();
+
+    try {
+      const { data, error } = await supabase
+        .from('todos')
+        .insert([{
+          text,
+          is_completed: false,
+          priority,
+          created_at: new Date().toISOString()
+        }])
+        .select();
+
+      if (error) throw error;
+      if (data) {
+        setTodos(prev => [data[0], ...prev]);
+      }
+      setInput('');
+      inputRef.current?.focus();
+    } catch (err) {
+      console.error('Error adding task:', err);
+    }
   };
 
-  const toggle = (id: string) =>
-    persist(todos.map(t => t.id === id ? { ...t, is_completed: !t.is_completed } : t));
+  // Toggle completion
+  const toggle = async (id: string, currentStatus: boolean) => {
+    try {
+      const { error } = await supabase
+        .from('todos')
+        .update({ is_completed: !currentStatus })
+        .eq('id', id);
 
-  const remove = (id: string) =>
-    persist(todos.filter(t => t.id !== id));
+      if (error) throw error;
+      setTodos(prev => prev.map(t => t.id === id ? { ...t, is_completed: !currentStatus } : t));
+    } catch (err) {
+      console.error('Error updating task status:', err);
+    }
+  };
 
-  const clearDone = () =>
-    persist(todos.filter(t => !t.is_completed));
+  // Remove a task
+  const remove = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('todos')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+      setTodos(prev => prev.filter(t => t.id !== id));
+    } catch (err) {
+      console.error('Error deleting task:', err);
+    }
+  };
+
+  // Clear completed tasks
+  const clearDone = async () => {
+    try {
+      const { error } = await supabase
+        .from('todos')
+        .delete()
+        .eq('is_completed', true);
+
+      if (error) throw error;
+      setTodos(prev => prev.filter(t => !t.is_completed));
+    } catch (err) {
+      console.error('Error clearing completed tasks:', err);
+    }
+  };
 
   const active = todos.filter(t => !t.is_completed);
   const done   = todos.filter(t => t.is_completed);
   const pct    = todos.length > 0 ? Math.round((done.length / todos.length) * 100) : 0;
 
-  // Group active tasks by priority
   const grouped: Record<TodoItem['priority'], TodoItem[]> = { high: [], medium: [], low: [] };
   active.forEach(t => grouped[t.priority].push(t));
 
   const today = format(new Date(), 'EEEE, dd MMM');
 
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-10 gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-[#4f46e5]" />
+        <span className="text-xs text-stone-400 dark:text-zinc-500 font-mono">Syncing focus board...</span>
+      </div>
+    );
+  }
+
   return (
     <section style={{ animation: 'slide-up 150ms ease-out' }}>
-      {/* ── Section header ── */}
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -121,13 +229,9 @@ export default function TodoList() {
         )}
       </div>
 
-      {/* ── Main grid: tasks left, summary right ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-        {/* ── Left 2 cols: active tasks ── */}
         <div className="lg:col-span-2 space-y-3">
-
-          {/* Quick add */}
+          {/* Quick Add Form */}
           <form
             onSubmit={add}
             className="card flex items-center gap-2 px-3 py-2"
@@ -149,7 +253,6 @@ export default function TodoList() {
                 color: 'var(--text-primary)',
               }}
             />
-            {/* Priority pills */}
             <div className="flex items-center gap-1 shrink-0">
               {(['high', 'medium', 'low'] as const).map(p => (
                 <button
@@ -181,7 +284,6 @@ export default function TodoList() {
             </button>
           </form>
 
-          {/* Active tasks grouped by priority */}
           {active.length === 0 && todos.length === 0 ? (
             <div
               className="card flex flex-col items-center justify-center py-10 text-center"
@@ -195,9 +297,7 @@ export default function TodoList() {
               </p>
             </div>
           ) : active.length === 0 ? (
-            <div
-              className="card flex flex-col items-center justify-center py-8 text-center"
-            >
+            <div className="card flex flex-col items-center justify-center py-8 text-center">
               <Check size={20} style={{ color: '#10b981', marginBottom: '8px' }} strokeWidth={2.5} />
               <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
                 All done for today
@@ -213,11 +313,7 @@ export default function TodoList() {
                 if (!items.length) return null;
                 return (
                   <div key={p}>
-                    {/* Priority group label */}
-                    <div
-                      className="flex items-center gap-2 mb-1.5"
-                      style={{ paddingLeft: '2px' }}
-                    >
+                    <div className="flex items-center gap-2 mb-1.5" style={{ paddingLeft: '2px' }}>
                       <span
                         style={{
                           width: '6px', height: '6px',
@@ -240,7 +336,7 @@ export default function TodoList() {
                         <TaskRow
                           key={todo.id}
                           todo={todo}
-                          onToggle={toggle}
+                          onToggle={() => toggle(todo.id, todo.is_completed)}
                           onRemove={remove}
                         />
                       ))}
@@ -251,7 +347,6 @@ export default function TodoList() {
             </div>
           )}
 
-          {/* Completed tasks (collapsed, just listed lightly) */}
           {done.length > 0 && (
             <div style={{ marginTop: '8px' }}>
               <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '6px', paddingLeft: '2px' }}>
@@ -262,7 +357,7 @@ export default function TodoList() {
                   <TaskRow
                     key={todo.id}
                     todo={todo}
-                    onToggle={toggle}
+                    onToggle={() => toggle(todo.id, todo.is_completed)}
                     onRemove={remove}
                   />
                 ))}
@@ -271,10 +366,8 @@ export default function TodoList() {
           )}
         </div>
 
-        {/* ── Right 1 col: summary + quick note ── */}
         <div className="space-y-3">
-
-          {/* Completion ring card */}
+          {/* Completion Ring Card */}
           <div className="card px-4 py-4 flex items-center gap-4">
             <div className="relative shrink-0" style={{ width: '44px', height: '44px' }}>
               <Ring pct={pct} />
@@ -307,7 +400,7 @@ export default function TodoList() {
             </div>
           </div>
 
-          {/* Priority breakdown */}
+          {/* Priority Breakdown Bar */}
           {todos.length > 0 && (
             <div className="card px-4 py-3 space-y-2">
               <p style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-tertiary)', marginBottom: '6px' }}>
@@ -345,15 +438,22 @@ export default function TodoList() {
             </div>
           )}
 
-          {/* Quick daily note */}
-          <div className="card px-4 py-3">
-            <p style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-tertiary)', marginBottom: '6px' }}>
-              Quick note
-            </p>
+          {/* Quick Daily Note Card */}
+          <div className="card px-4 py-3 relative">
+            <div className="flex items-center justify-between mb-1.5">
+              <p style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-tertiary)' }}>
+                Quick note
+              </p>
+              {isSavingNote && (
+                <span className="text-[10px] text-stone-400 dark:text-zinc-500 flex items-center gap-1">
+                  <Loader2 className="w-2.5 h-2.5 animate-spin" /> Saving...
+                </span>
+              )}
+            </div>
             <textarea
               rows={4}
               value={note}
-              onChange={e => saveNote(e.target.value)}
+              onChange={e => setNote(e.target.value)}
               placeholder="Jot something down for today…"
               style={{
                 width: '100%',
@@ -373,14 +473,13 @@ export default function TodoList() {
   );
 }
 
-// ── Reusable task row ──────────────────────────────────────
 function TaskRow({
   todo,
   onToggle,
   onRemove,
 }: {
   todo: TodoItem;
-  onToggle: (id: string) => void;
+  onToggle: () => void;
   onRemove: (id: string) => void;
 }) {
   return (
@@ -392,10 +491,9 @@ function TaskRow({
         borderLeft: `2px solid ${todo.is_completed ? 'var(--border)' : P[todo.priority].dot}`,
       }}
     >
-      {/* Check button */}
       <button
         type="button"
-        onClick={() => onToggle(todo.id)}
+        onClick={onToggle}
         style={{
           flexShrink: 0,
           width: '16px', height: '16px',
@@ -410,9 +508,8 @@ function TaskRow({
         {todo.is_completed && <Check size={9} color="#fff" strokeWidth={3} />}
       </button>
 
-      {/* Text */}
       <span
-        className="flex-1 text-sm"
+        className="flex-1 text-sm font-medium"
         style={{
           color: 'var(--text-primary)',
           textDecoration: todo.is_completed ? 'line-through' : 'none',
@@ -422,7 +519,6 @@ function TaskRow({
         {todo.text}
       </span>
 
-      {/* Delete on hover */}
       <button
         type="button"
         onClick={() => onRemove(todo.id)}
