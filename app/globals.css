@@ -1,40 +1,350 @@
 /* app/globals.css */
 @import "tailwindcss";
 
-:root {
-  color-scheme: light;
-  --font-sans: 'Plus Jakarta Sans', sans-serif;
+/* ─────────────────────────────────────────────
+   DESIGN SYSTEM — WorkspaceHub
+   Inspired by: Linear, Vercel, GitHub, Raycast
+   Principles: whitespace > decoration,
+               typography > color,
+               function > beauty
+   ───────────────────────────────────────────── */
+
+@theme {
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Single accent: indigo-600 — readable in both themes */
+  --color-accent: #4f46e5;
+  --color-accent-hover: #4338ca;
+  --color-accent-light: #eef2ff;
+  --color-accent-subtle: #c7d2fe;
+
+  /* Animations — fast, no bounce */
+  --animate-fade-in: fade-in 120ms ease-out forwards;
+  --animate-slide-up: slide-up 150ms ease-out forwards;
+  --animate-modal-in: modal-in 150ms ease-out forwards;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes modal-in {
+    from { opacity: 0; transform: scale(0.98) translateY(4px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+}
+
+/* ─── Base ─────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
 }
 
 html {
-  background-color: #F8FAFC; /* Crisp Slate-50 light canvas */
-  color: #0f172a; /* Dark slate */
-  transition: background-color 0.2s ease, color 0.2s ease;
-  font-family: var(--font-sans), sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+  background-color: #fafafa;
+  color: #111827;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 html.dark {
-  background-color: #000000; /* Deep pitch black */
-  color: #f4f4f5; /* Zinc 100 */
+  color-scheme: dark;
+  background-color: #0a0a0a;
+  color: #f9fafb;
 }
 
 body {
-  background-color: transparent !important; /* Prevents background overrides */
+  background: transparent;
+  line-height: 1.5;
 }
 
-/* Minimalist scrollbars */
+/* ─── Scrollbar ─────────────────────────────── */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 8px;
+  background: #d1d5db;
+  border-radius: 3px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #2d2d30;
+  background: #374151;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #4b5563;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* ─── Focus ─────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ─── Selection ─────────────────────────────── */
+::selection {
+  background: #c7d2fe;
+  color: #312e81;
+}
+.dark ::selection {
+  background: #312e81;
+  color: #e0e7ff;
+}
+
+/* ─── Design Tokens via CSS vars ─────────────── */
+:root {
+  /* Surfaces */
+  --surface-0: #ffffff;
+  --surface-1: #f9fafb;
+  --surface-2: #f3f4f6;
+  --surface-3: #e5e7eb;
+
+  /* Borders */
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  /* Text */
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --text-tertiary: #9ca3af;
+
+  /* Status colors — muted, not flashy */
+  --status-research: #f59e0b;
+  --status-to-apply: #3b82f6;
+  --status-applied: #8b5cf6;
+  --status-submitted: #ec4899;
+  --status-selected: #10b981;
+  --status-rejected: #ef4444;
+}
+
+html.dark {
+  --surface-0: #111111;
+  --surface-1: #161616;
+  --surface-2: #1c1c1c;
+  --surface-3: #262626;
+
+  --border: #262626;
+  --border-strong: #333333;
+
+  --text-primary: #f9fafb;
+  --text-secondary: #9ca3af;
+  --text-tertiary: #6b7280;
+}
+
+/* ─── Utility classes ───────────────────────── */
+
+/* Card surface */
+.card {
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition: box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+
+.dark .card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+/* Input */
+.input {
+  width: 100%;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 7px 10px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  outline: none;
+}
+.input::placeholder {
+  color: var(--text-tertiary);
+}
+.input:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+}
+
+/* Select */
+.select {
+  appearance: none;
+  background: var(--surface-0);
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 8px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 7px 28px 7px 10px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  outline: none;
+}
+.select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+}
+
+/* Buttons */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: background 120ms ease, box-shadow 120ms ease;
+  white-space: nowrap;
+}
+.btn-primary:hover {
+  background: #4338ca;
+  box-shadow: 0 1px 4px rgba(79,70,229,0.3);
+}
+.btn-primary:active {
+  background: #3730a3;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+  white-space: nowrap;
+}
+.btn-secondary:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+.btn-ghost:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: #ef4444;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.btn-danger:hover {
+  background: #fef2f2;
+}
+.dark .btn-danger {
+  border-color: #7f1d1d;
+}
+.dark .btn-danger:hover {
+  background: #1c0a0a;
+}
+
+/* Icon button */
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 6px;
+  transition: background 120ms ease, color 120ms ease;
+}
+.btn-icon:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+/* Status badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+/* Divider */
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+
+/* Label */
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: block;
+  margin-bottom: 5px;
 }

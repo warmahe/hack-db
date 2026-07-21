@@ -19,6 +19,6 @@ export interface HackathonEvent {
   custom_dates?: CustomDate[]; 
   notify_before_days?: number; 
   is_pinned?: boolean; 
-  prize_details?: string; // Resolved 'prize_details' missing compiler warning
+  prize_details?: string; 
   created_at?: string;
 }

@@ -6,51 +6,60 @@ import { HackathonEvent } from '../types';
 import { supabase } from '../lib/supabaseClient';
 import EventCard from './EventCard';
 import EventModal from './EventModal';
-import { Plus, LayoutGrid, List, Search, Bell, Sun, Moon } from 'lucide-react';
-import { differenceInDays, isPast, parseISO } from 'date-fns';
+import TodoList from './TodoList';
+import {
+  Plus, LayoutGrid, List, Search, Sun, Moon,
+  Bell, Calendar, Star, CheckCircle, Flame,
+} from 'lucide-react';
+import { differenceInDays, isPast, parseISO, format } from 'date-fns';
+
+const STATUS_TABS = ['All', 'Needs Research', 'To Apply', 'Applied', 'Idea Submitted', 'Selected', 'Rejected'] as const;
 
 export default function Dashboard() {
   const [events, setEvents] = useState<HackathonEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'board' | 'list'>('board'); // Board maps to 'Grid' view internally, List to 'List'
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'All' | 'Online' | 'Offline' | 'Hybrid'>('All');
-  const [activeStatus, setActiveStatus] = useState<string>('All');
-  
-  // Theme state: 'light' or 'dark'
+  const [statusFilter, setStatusFilter] = useState<string>('All');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<HackathonEvent | null>(null);
 
-  // Sync state theme to root document class list
+  // ── Theme init ────────────────────────────────────────
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme_preference') as 'light' | 'dark';
-    if (savedTheme) {
-      setTheme(savedTheme);
-      applyTheme(savedTheme);
-    } else {
-      applyTheme('light');
-    }
+    const saved = localStorage.getItem('wh_theme') as 'light' | 'dark' | null;
+    const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    const initial = saved || preferred;
+    setTheme(initial);
+    applyTheme(initial);
     fetchEvents();
   }, []);
 
-  const applyTheme = (nextTheme: 'light' | 'dark') => {
-    const root = window.document.documentElement;
-    if (nextTheme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+  const applyTheme = (t: 'light' | 'dark') => {
+    document.documentElement.classList.toggle('dark', t === 'dark');
   };
 
   const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    localStorage.setItem('theme_preference', nextTheme);
-    applyTheme(nextTheme);
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    localStorage.setItem('wh_theme', next);
+    applyTheme(next);
   };
 
+  // ── Ctrl+K search focus ───────────────────────────────
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        document.getElementById('search-input')?.focus();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  // ── Data ──────────────────────────────────────────────
   const fetchEvents = async () => {
     setIsLoading(true);
     try {
@@ -58,7 +67,7 @@ export default function Dashboard() {
       if (error) throw error;
       setEvents(data || []);
     } catch (err) {
-      console.error('Error fetching dashboard entries:', err);
+      console.error('Error fetching events:', err);
     } finally {
       setIsLoading(false);
     }
@@ -77,18 +86,18 @@ export default function Dashboard() {
       setEditingEvent(null);
       fetchEvents();
     } catch (err) {
-      console.error('Error executing save:', err);
+      console.error('Error saving event:', err);
     }
   };
 
   const handleDeleteEvent = async (id: string) => {
-    if (!confirm('Proceed with deleting this entry from your active tracking timeline?')) return;
+    if (!confirm('Remove this hackathon from tracking?')) return;
     try {
       const { error } = await supabase.from('hackathons').delete().eq('id', id);
       if (error) throw error;
       fetchEvents();
     } catch (err) {
-      console.error('Error deleting timeline entry:', err);
+      console.error('Error deleting event:', err);
     }
   };
 
@@ -102,235 +111,476 @@ export default function Dashboard() {
     }
   };
 
-  // Compile real-time deadline warnings (within 3 days from July 19, 2026)
-  const urgencyRadarEvents = useMemo(() => {
-    return events.filter(e => {
+  // ── Computed ──────────────────────────────────────────
+  const stats = useMemo(() => {
+    const total = events.length;
+    const pinned = events.filter(e => e.is_pinned).length;
+    const active = events.filter(e => !['Selected', 'Rejected'].includes(e.status)).length;
+    const urgent = events.filter(e => {
       const dl = parseISO(e.registration_deadline);
       const diff = differenceInDays(dl, new Date());
-      const passed = isPast(dl) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
-      return !passed && diff <= 3 && diff >= 0 && !['Selected', 'Rejected', 'Applied'].includes(e.status);
-    });
+      const past = isPast(dl) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+      return !past && diff <= 3 && diff >= 0;
+    }).length;
+    return { total, pinned, active, urgent };
   }, [events]);
+
+  const urgentEvents = useMemo(() =>
+    events.filter(e => {
+      const dl = parseISO(e.registration_deadline);
+      const diff = differenceInDays(dl, new Date());
+      const past = isPast(dl) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+      return !past && diff <= 3 && diff >= 0 && !['Selected', 'Rejected', 'Applied'].includes(e.status);
+    }),
+    [events]
+  );
 
   const processedEvents = useMemo(() => {
     return events
       .filter(e => {
-        const matchesSearch = e.event_name.toLowerCase().includes(search.toLowerCase()) || 
-                              e.organizer.toLowerCase().includes(search.toLowerCase());
-        const matchesMode = modeFilter === 'All' || e.event_mode === modeFilter;
-        const matchesStatus = activeStatus === 'All' || e.status === activeStatus;
-        return matchesSearch && matchesMode && matchesStatus;
+        const q = search.toLowerCase();
+        const matchSearch = !q ||
+          e.event_name.toLowerCase().includes(q) ||
+          e.organizer.toLowerCase().includes(q);
+        const matchMode = modeFilter === 'All' || e.event_mode === modeFilter;
+        const matchStatus = statusFilter === 'All' || e.status === statusFilter;
+        return matchSearch && matchMode && matchStatus;
       })
       .sort((a, b) => {
-        const dateA = new Date(a.registration_deadline).getTime();
-        const dateB = new Date(b.registration_deadline).getTime();
-        const isPastA = isPast(parseISO(a.registration_deadline)) && !a.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
-        const isPastB = isPast(parseISO(b.registration_deadline)) && !b.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
-
-        // 1. Lapsed/Passed events always sink to the bottom of the feed
-        if (isPastA && !isPastB) return 1;
-        if (!isPastA && isPastB) return -1;
-
-        // 2. If both are active, High Priority (Pinned) events float to the top
-        const pinA = a.is_pinned ? 1 : 0;
-        const pinB = b.is_pinned ? 1 : 0;
-        if (pinA !== pinB) return pinB - pinA;
-
-        // 3. Otherwise, sort strictly by nearest upcoming deadline ascending
-        return dateA - dateB;
+        const pastA = isPast(parseISO(a.registration_deadline)) && !a.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+        const pastB = isPast(parseISO(b.registration_deadline)) && !b.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+        if (pastA !== pastB) return pastA ? 1 : -1;
+        if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+        return new Date(a.registration_deadline).getTime() - new Date(b.registration_deadline).getTime();
       });
-  }, [events, search, modeFilter, activeStatus]);
+  }, [events, search, modeFilter, statusFilter]);
 
-  const statusCategories = ['All', 'Needs Research', 'To Apply', 'Applied', 'Idea Submitted', 'Selected', 'Rejected'];
+  const openAdd = () => { setEditingEvent(null); setIsModalOpen(true); };
+  const openEdit = (e: HackathonEvent) => { setEditingEvent(e); setIsModalOpen(true); };
 
+  // ── Render ────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 relative">
-      
-      {/* Background low-opacity glowing clay/rust accent orbs (Only visible on dark mode) */}
-      <div className="hidden dark:block absolute top-10 left-1/4 -z-20 w-96 h-96 bg-[#B55A47]/5 rounded-full blur-3xl" />
-      <div className="hidden dark:block absolute bottom-10 right-1/4 -z-20 w-96 h-96 bg-[#B55A47]/5 rounded-full blur-3xl" />
+    <div style={{ minHeight: '100vh', background: 'var(--surface-1)' }}>
 
-      {/* Controller Bar Header (No DevSprint Navbar Above It) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-stone-200 dark:border-zinc-800/80">
-        <div className="space-y-1">
-          <span className="text-[10px] font-mono tracking-widest text-stone-400 dark:text-zinc-500 uppercase">Workspace Timeline</span>
-          <h2 className="text-xl font-bold tracking-tight text-stone-900 dark:text-white">
-            Registry Feed
-          </h2>
-        </div>
-        
-        <div className="flex items-center gap-3">
-          {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            className="p-2.5 bg-white dark:bg-[#0D0D0F] border border-stone-200 dark:border-zinc-800/80 rounded-xl text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer"
-            title={theme === 'light' ? 'Enable dark black mode' : 'Enable vibrant light mode'}
-          >
-            {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-          </button>
+      {/* ── Top Navigation Bar ── */}
+      <header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          background: 'var(--surface-0)',
+          borderBottom: '1px solid var(--border)',
+          backdropFilter: 'blur(8px)',
+        }}
+      >
+        <div
+          className="flex items-center justify-between gap-4 px-4 sm:px-6"
+          style={{ height: '52px', maxWidth: '1280px', margin: '0 auto' }}
+        >
+          {/* Logo + Name */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div
+              style={{
+                width: '24px', height: '24px',
+                background: '#4f46e5',
+                borderRadius: '6px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <span style={{ color: '#fff', fontSize: '12px', fontWeight: 700 }}>W</span>
+            </div>
+            <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
+              WorkspaceHub
+            </span>
+          </div>
 
-          <button
-            onClick={() => { setEditingEvent(null); setIsModalOpen(true); }}
-            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-stone-900 hover:bg-stone-850 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-black rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Add Hackathon
-          </button>
-        </div>
-      </div>
-
-      {/* Real-time Urgency Radar Banner */}
-      {urgencyRadarEvents.length > 0 && (
-        <div className="border border-[#B55A47]/30 bg-[#B55A47]/5 p-5 rounded-3xl shadow-sm">
-          <h3 className="text-xs font-mono font-bold text-[#B55A47] dark:text-[#E07D6D] tracking-widest uppercase mb-3 flex items-center gap-2">
-            <Bell className="w-4 h-4 animate-bounce" /> Upcoming Deadlines Alert
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {urgencyRadarEvents.map(event => (
-              <div 
-                key={event.id}
-                className="bg-white dark:bg-[#0D0D0F] border border-stone-200 dark:border-zinc-800/80 p-4.5 rounded-2xl flex items-center justify-between gap-4 shadow-sm"
+          {/* Search — center */}
+          <div className="flex-1 hidden sm:flex" style={{ maxWidth: '340px' }}>
+            <div className="relative w-full">
+              <Search
+                size={13}
+                className="absolute left-3 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--text-tertiary)' }}
+              />
+              <input
+                id="search-input"
+                type="text"
+                className="input"
+                style={{ paddingLeft: '32px', paddingRight: '48px', fontSize: '13px' }}
+                placeholder="Search hackathons…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+              <kbd
+                className="absolute right-3 top-1/2 -translate-y-1/2"
+                style={{
+                  fontSize: '10px',
+                  fontFamily: 'var(--font-mono)',
+                  color: 'var(--text-tertiary)',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '3px',
+                  padding: '1px 5px',
+                }}
               >
-                <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-stone-900 dark:text-white truncate">{event.event_name}</h4>
-                  <p className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 mt-0.5">Closes: {event.registration_deadline}</p>
-                </div>
-                {event.event_url && (
-                  <a
-                    href={event.event_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3 py-1.5 bg-[#2C4A3E] hover:bg-[#1E332A] text-white rounded-xl text-[10px] font-mono tracking-wider transition-all"
+                ⌘K
+              </kbd>
+            </div>
+          </div>
+
+          {/* Right controls */}
+          <div className="flex items-center gap-1.5">
+            {/* Urgent bell */}
+            {stats.urgent > 0 && (
+              <div className="relative btn-icon">
+                <Bell size={15} />
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '2px', right: '2px',
+                    width: '7px', height: '7px',
+                    background: '#ef4444',
+                    borderRadius: '50%',
+                    border: '1.5px solid var(--surface-0)',
+                  }}
+                />
+              </div>
+            )}
+
+            <button onClick={toggleTheme} className="btn-icon" title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
+              {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+            </button>
+
+            <button onClick={openAdd} className="btn-primary" style={{ padding: '6px 12px', fontSize: '13px' }}>
+              <Plus size={14} />
+              <span className="hidden sm:inline">Add hackathon</span>
+              <span className="sm:hidden">Add</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ── Main content ── */}
+      <main style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
+
+        {/* Mobile search */}
+        <div className="sm:hidden mb-4">
+          <div className="relative">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-tertiary)' }} />
+            <input
+              type="text"
+              className="input"
+              style={{ paddingLeft: '32px' }}
+              placeholder="Search hackathons…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* ── Stats row ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          {[
+            { label: 'Total tracked', value: stats.total, icon: <Calendar size={14} /> },
+            { label: 'Pinned',        value: stats.pinned, icon: <Star size={14} /> },
+            { label: 'Active',        value: stats.active, icon: <CheckCircle size={14} /> },
+            { label: 'Urgent',        value: stats.urgent, icon: <Flame size={14} />, danger: stats.urgent > 0 },
+          ].map(s => (
+            <div
+              key={s.label}
+              className="card px-4 py-3 flex items-center gap-3"
+            >
+              <span style={{ color: s.danger ? '#ef4444' : 'var(--text-tertiary)' }}>
+                {s.icon}
+              </span>
+              <div>
+                <p style={{ fontSize: '20px', fontWeight: 600, color: s.danger && s.value > 0 ? '#ef4444' : 'var(--text-primary)', lineHeight: 1 }}>
+                  {s.value}
+                </p>
+                <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                  {s.label}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* ── Urgent deadlines banner ── */}
+        {urgentEvents.length > 0 && (
+          <div
+            className="mb-5 rounded-lg px-4 py-3"
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              animation: 'slide-up 150ms ease-out',
+            }}
+          >
+            <p style={{ fontSize: '12px', fontWeight: 600, color: '#991b1b', marginBottom: '8px' }}>
+              Closing soon — {urgentEvents.length} deadline{urgentEvents.length > 1 ? 's' : ''} within 3 days
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {urgentEvents.map(e => {
+                const dl = differenceInDays(parseISO(e.registration_deadline), new Date());
+                return (
+                  <div
+                    key={e.id}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-md"
+                    style={{ background: '#fff', border: '1px solid #fecaca' }}
                   >
-                    Apply
-                  </a>
+                    <span style={{ fontSize: '12px', fontWeight: 500, color: '#991b1b' }}>
+                      {e.event_name}
+                    </span>
+                    <span style={{ fontSize: '11px', color: '#dc2626' }}>
+                      {dl === 0 ? 'Today' : `${dl}d`}
+                    </span>
+                    {e.event_url && (
+                      <a
+                        href={e.event_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '11px', color: '#4f46e5', fontWeight: 500 }}
+                      >
+                        Apply →
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── Three-column workspace ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+          {/* ── Left: events feed (span 8) ── */}
+          <div className="lg:col-span-8 space-y-4">
+
+            {/* Toolbar */}
+            <div
+              className="card flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3"
+            >
+              {/* Status filter tabs */}
+              <div className="flex-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
+                {STATUS_TABS.map(tab => {
+                  const count = tab === 'All'
+                    ? events.length
+                    : events.filter(e => e.status === tab).length;
+                  const isActive = statusFilter === tab;
+                  return (
+                    <button
+                      key={tab}
+                      onClick={() => setStatusFilter(tab)}
+                      className="btn-ghost shrink-0"
+                      style={{
+                        fontSize: '12px',
+                        padding: '4px 10px',
+                        fontWeight: isActive ? 600 : 400,
+                        color: isActive ? '#4f46e5' : 'var(--text-secondary)',
+                        background: isActive ? '#eef2ff' : 'transparent',
+                        borderRadius: '5px',
+                      }}
+                    >
+                      {tab === 'All' ? 'All' : tab}
+                      <span
+                        style={{
+                          marginLeft: '5px',
+                          fontSize: '11px',
+                          color: isActive ? '#6366f1' : 'var(--text-tertiary)',
+                        }}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right controls */}
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  className="select"
+                  style={{ fontSize: '12px', padding: '5px 24px 5px 8px' }}
+                  value={modeFilter}
+                  onChange={e => setModeFilter(e.target.value as any)}
+                >
+                  <option value="All">All formats</option>
+                  <option value="Online">Online</option>
+                  <option value="Offline">Offline</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
+
+                {/* View toggle */}
+                <div
+                  className="flex items-center rounded-md overflow-hidden"
+                  style={{ border: '1px solid var(--border)' }}
+                >
+                  <button
+                    onClick={() => setViewMode('grid')}
+                    className="btn-icon"
+                    style={{
+                      borderRadius: 0,
+                      background: viewMode === 'grid' ? 'var(--surface-2)' : 'transparent',
+                      color: viewMode === 'grid' ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                      padding: '6px 8px',
+                    }}
+                    title="Grid view"
+                  >
+                    <LayoutGrid size={14} />
+                  </button>
+                  <button
+                    onClick={() => setViewMode('list')}
+                    className="btn-icon"
+                    style={{
+                      borderRadius: 0,
+                      background: viewMode === 'list' ? 'var(--surface-2)' : 'transparent',
+                      color: viewMode === 'list' ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                      padding: '6px 8px',
+                      borderLeft: '1px solid var(--border)',
+                    }}
+                    title="List view"
+                  >
+                    <List size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Events list / grid */}
+            {isLoading ? (
+              <div className="flex items-center justify-center py-20">
+                <div
+                  className="animate-spin rounded-full"
+                  style={{
+                    width: '24px', height: '24px',
+                    border: '2px solid var(--border)',
+                    borderTopColor: '#4f46e5',
+                  }}
+                />
+              </div>
+            ) : processedEvents.length === 0 ? (
+              <div
+                className="card flex flex-col items-center justify-center py-16 text-center"
+                style={{ borderStyle: 'dashed' }}
+              >
+                <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                  {search || statusFilter !== 'All' || modeFilter !== 'All'
+                    ? 'No results match your filters'
+                    : 'No hackathons tracked yet'
+                  }
+                </p>
+                <p style={{ fontSize: '13px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
+                  {search || statusFilter !== 'All' || modeFilter !== 'All'
+                    ? 'Try adjusting your search or filters'
+                    : 'Add your first hackathon to get started'
+                  }
+                </p>
+                {!search && statusFilter === 'All' && modeFilter === 'All' && (
+                  <button onClick={openAdd} className="btn-primary mt-4" style={{ fontSize: '13px' }}>
+                    <Plus size={14} />
+                    Add hackathon
+                  </button>
                 )}
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Workspace Control Panel */}
-      <div className="bg-white dark:bg-[#0D0D0F] border border-stone-200 dark:border-zinc-800/80 p-5 rounded-3xl flex flex-col gap-4 shadow-sm">
-        
-        {/* Search & Modes */}
-        <div className="flex flex-col lg:flex-row gap-4 items-center justify-between w-full">
-          <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto flex-1 max-w-2xl">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-stone-400 animate-pulse" />
-              <input
-                type="text"
-                placeholder="Search event title, organizer host..."
-                className="w-full pl-9 pr-4 py-2 bg-stone-50 dark:bg-black border border-stone-200 dark:border-zinc-800/80 rounded-xl text-xs text-stone-900 dark:text-white focus:border-stone-400 outline-none transition-all placeholder:text-stone-400 dark:placeholder:text-zinc-650"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            <div className="relative">
-              <select
-                className="w-full sm:w-48 px-3 py-2 bg-stone-50 dark:bg-black border border-stone-200 dark:border-zinc-800/80 rounded-xl text-xs text-stone-700 dark:text-zinc-300 focus:border-stone-400 outline-none cursor-pointer"
-                value={modeFilter}
-                onChange={(e) => setModeFilter(e.target.value as any)}
+            ) : viewMode === 'list' ? (
+              <div className="space-y-2" style={{ animation: 'fade-in 120ms ease-out' }}>
+                {processedEvents.map(event => (
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    onEdit={openEdit}
+                    onDelete={handleDeleteEvent}
+                    onStatusChange={handleStatusChange}
+                    layout="list"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div
+                className="grid gap-3"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                  animation: 'fade-in 120ms ease-out',
+                }}
               >
-                <option value="All">All Formats</option>
-                <option value="Online">Online Format</option>
-                <option value="Offline">Offline Format</option>
-                <option value="Hybrid">Hybrid Format</option>
-              </select>
-            </div>
+                {processedEvents.map(event => (
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    onEdit={openEdit}
+                    onDelete={handleDeleteEvent}
+                    onStatusChange={handleStatusChange}
+                    layout="grid"
+                  />
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="flex border border-stone-200 dark:border-zinc-800/80 rounded-xl p-0.5 bg-stone-50 dark:bg-black self-end lg:self-auto">
-            <button
-              onClick={() => setViewMode('board')}
-              className={`p-1.5 rounded-lg transition-all flex items-center gap-1 text-[11px] font-mono cursor-pointer ${viewMode === 'board' ? 'bg-white dark:bg-[#0D0D0F] border border-stone-200 dark:border-zinc-800/85 text-stone-900 dark:text-white shadow-xs' : 'text-stone-400 hover:text-stone-700 dark:hover:text-zinc-300'}`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" /> GRID
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-lg transition-all flex items-center gap-1 text-[11px] font-mono cursor-pointer ${viewMode === 'list' ? 'bg-white dark:bg-[#0D0D0F] border border-stone-200 dark:border-zinc-800/85 text-stone-900 dark:text-white shadow-xs' : 'text-stone-400 hover:text-stone-700'}`}
-            >
-              <List className="w-3.5 h-3.5" /> LIST
-            </button>
+          {/* ── Right: context panel (span 4) ── */}
+          <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+            <TodoList />
+
+            {/* Upcoming deadlines mini-list */}
+            {events.filter(e => {
+              const d = differenceInDays(parseISO(e.registration_deadline), new Date());
+              const past = isPast(parseISO(e.registration_deadline)) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+              return !past && d >= 0 && d <= 14;
+            }).length > 0 && (
+              <div className="card p-4">
+                <h4 className="text-xs font-semibold mb-3" style={{ color: 'var(--text-secondary)' }}>
+                  Upcoming deadlines
+                </h4>
+                <div className="space-y-2">
+                  {events
+                    .filter(e => {
+                      const d = differenceInDays(parseISO(e.registration_deadline), new Date());
+                      const past = isPast(parseISO(e.registration_deadline)) && !e.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
+                      return !past && d >= 0 && d <= 14;
+                    })
+                    .sort((a, b) => new Date(a.registration_deadline).getTime() - new Date(b.registration_deadline).getTime())
+                    .slice(0, 5)
+                    .map(e => {
+                      const d = differenceInDays(parseISO(e.registration_deadline), new Date());
+                      return (
+                        <div key={e.id} className="flex items-center justify-between gap-2">
+                          <span className="text-xs truncate flex-1" style={{ color: 'var(--text-primary)' }}>
+                            {e.event_name}
+                          </span>
+                          <span
+                            className="text-xs shrink-0"
+                            style={{ color: d <= 3 ? '#dc2626' : 'var(--text-tertiary)' }}
+                          >
+                            {d === 0 ? 'Today' : `${d}d`}
+                          </span>
+                        </div>
+                      );
+                    })
+                  }
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      </main>
 
-        {/* Categorized Filter Tabs */}
-        <div className="w-full overflow-x-auto flex gap-1 scrollbar-none border-t border-stone-100 dark:border-zinc-800 pt-4">
-          {statusCategories.map(col => {
-            const count = col === 'All' ? events.length : events.filter(e => e.status === col).length;
-            const isSelected = activeStatus === col;
-            return (
-              <button
-                key={col}
-                onClick={() => setActiveStatus(col)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold tracking-wide transition-all border rounded-xl cursor-pointer ${
-                  isSelected 
-                    ? 'bg-[#B55A47] border-[#B55A47] text-white font-bold' 
-                    : 'bg-stone-50 dark:bg-black border-stone-200 dark:border-zinc-800/85 text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-white hover:border-stone-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <span>{col === 'All' ? 'Show All' : col}</span>
-                <span className={`px-1.5 py-0.5 text-[9px] rounded-full font-bold ${
-                  isSelected ? 'bg-white/20 text-white' : 'bg-stone-200 dark:bg-[#0D0D0F] dark:border dark:border-zinc-800 text-stone-500'
-                }`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      {/* ── Mobile FAB ── */}
+      <button
+        onClick={openAdd}
+        className="sm:hidden fixed bottom-5 right-5 z-40 btn-primary"
+        style={{
+          width: '48px',
+          height: '48px',
+          borderRadius: '50%',
+          padding: 0,
+          justifyContent: 'center',
+          boxShadow: '0 4px 16px rgba(79,70,229,0.4)',
+        }}
+      >
+        <Plus size={20} />
+      </button>
 
-      </div>
-
-      {/* Main Workspace Feed */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 gap-3">
-          <div className="w-4 h-4 border border-t-transparent border-stone-950 dark:border-white rounded-full animate-spin"></div>
-          <span className="text-stone-400 text-xs font-mono uppercase tracking-widest">Awaiting local syncing...</span>
-        </div>
-      ) : processedEvents.length === 0 ? (
-        <div className="text-center py-20 border border-dashed rounded-3xl border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#0D0D0F] shadow-sm">
-          <span className="text-stone-400 text-xs font-mono uppercase tracking-widest block mb-4">No matching events logged</span>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="px-4 py-2 bg-stone-900 hover:bg-stone-850 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-black text-xs font-mono tracking-wider rounded-xl transition-colors shadow-sm cursor-pointer"
-          >
-            ADD FIRST EVENT
-          </button>
-        </div>
-      ) : viewMode === 'list' ? (
-        <div className="flex flex-col gap-4">
-          {processedEvents.map(event => (
-            <EventCard
-              key={event.id}
-              event={event}
-              onEdit={(e) => { setEditingEvent(e); setIsModalOpen(true); }}
-              onDelete={handleDeleteEvent}
-              onStatusChange={handleStatusChange}
-              layout="list"
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {processedEvents.map(event => (
-            <EventCard
-              key={event.id}
-              event={event}
-              onEdit={(e) => { setEditingEvent(e); setIsModalOpen(true); }}
-              onDelete={handleDeleteEvent}
-              onStatusChange={handleStatusChange}
-              layout="grid"
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Settings Modal */}
+      {/* ── Modal ── */}
       <EventModal
         isOpen={isModalOpen}
         onClose={() => { setIsModalOpen(false); setEditingEvent(null); }}
