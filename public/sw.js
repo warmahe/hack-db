@@ -7,6 +7,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'TEST_NOTIFICATION') {
+    setTimeout(() => {
+      self.registration.showNotification('Test Notification', {
+        body: 'This is your 1-minute test notification!',
+        icon: '/favicon.ico',
+        vibrate: [100, 50, 100],
+      });
+    }, 60000);
+  }
+});
+
 // Listener to handle incoming push alerts from the background
 self.addEventListener('push', (event) => {
   let data = { title: 'Upcoming Deadline', body: 'A tracked milestone is closing soon.' };

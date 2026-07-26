@@ -25,14 +25,21 @@ export default function Dashboard() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<HackathonEvent | null>(null);
+  const [mutedEvents, setMutedEvents] = useState<string[]>([]);
 
-  // ── Theme init ────────────────────────────────────────
+  // ── Theme & Muted init ────────────────────────────────────────
   useEffect(() => {
     const saved = localStorage.getItem('wh_theme') as 'light' | 'dark' | null;
     const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     const initial = saved || preferred;
     setTheme(initial);
     applyTheme(initial);
+
+    const savedMuted = localStorage.getItem('wh_muted_events');
+    if (savedMuted) {
+      try { setMutedEvents(JSON.parse(savedMuted)); } catch {}
+    }
+
     fetchEvents();
   }, []);
 
@@ -110,6 +117,84 @@ export default function Dashboard() {
       console.error('Error updating status:', err);
     }
   };
+
+  const handleTestNotification = async () => {
+    if (!('Notification' in window)) {
+      alert('Notifications are not supported in your browser.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      let reg: ServiceWorkerRegistration | undefined;
+      if ('serviceWorker' in navigator) {
+        reg = await navigator.serviceWorker.getRegistration();
+      }
+      alert('Test notification scheduled! Keep this tab open or in the background, you will receive it in 5 seconds.');
+      
+      setTimeout(() => {
+        if (reg && reg.showNotification) {
+          reg.showNotification('WorkspaceHub Alert', {
+            body: 'This is your test notification!',
+            icon: '/favicon.ico',
+          });
+        } else {
+          new Notification('WorkspaceHub Alert', {
+            body: 'This is your test notification!',
+            icon: '/favicon.ico',
+          });
+        }
+      }, 5000);
+    } else {
+      alert('Please allow notifications to use this feature.');
+    }
+  };
+
+  const handleToggleMute = (id: string) => {
+    setMutedEvents(prev => {
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+      localStorage.setItem('wh_muted_events', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  // ── Periodic Real Notifications Check ─────────────────
+  useEffect(() => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    
+    const checkAndNotify = async () => {
+      let reg: ServiceWorkerRegistration | undefined;
+      if ('serviceWorker' in navigator) {
+        reg = await navigator.serviceWorker.ready;
+      }
+      
+      const now = new Date();
+      events.forEach(e => {
+        if (!e.id || mutedEvents.includes(e.id)) return; // Skipped if muted
+        if (['Selected', 'Rejected', 'Applied'].includes(e.status)) return;
+        
+        const dl = parseISO(e.registration_deadline);
+        const diff = differenceInDays(dl, now);
+        const past = isPast(dl) && !e.registration_deadline.startsWith(now.toISOString().split('T')[0]);
+        
+        const notifyDays = e.notify_before_days ?? 1;
+        if (!past && diff >= 0 && diff <= notifyDays) {
+          // It's within the notification window and not muted!
+          const title = `Deadline Approaching: ${e.event_name}`;
+          const body = `${diff === 0 ? 'Today' : 'In ' + diff + ' days'} is the deadline for ${e.event_name}. Click Stop Notifications on the event to stop these alerts.`;
+          
+          if (reg && reg.showNotification) {
+            reg.showNotification(title, { body, icon: '/favicon.ico' });
+          } else {
+            new Notification(title, { body, icon: '/favicon.ico' });
+          }
+        }
+      });
+    };
+
+    // Check every 30 seconds
+    const intervalId = setInterval(checkAndNotify, 30000);
+    return () => clearInterval(intervalId);
+  }, [events, mutedEvents]);
 
   // ── Computed ──────────────────────────────────────────
   const stats = useMemo(() => {
@@ -251,6 +336,11 @@ export default function Dashboard() {
               {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
             </button>
 
+            <button onClick={handleTestNotification} className="btn-secondary" style={{ padding: '6px 12px', fontSize: '13px' }} title="Test Notification">
+              <Bell size={14} />
+              <span className="hidden sm:inline">Test Alert</span>
+            </button>
+
             <button onClick={openAdd} className="btn-primary" style={{ padding: '6px 12px', fontSize: '13px' }}>
               <Plus size={14} />
               <span className="hidden sm:inline">Add hackathon</span>
@@ -361,7 +451,7 @@ export default function Dashboard() {
               className="card flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3"
             >
               {/* Status filter tabs */}
-              <div className="flex-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
+              <div className="flex-1 w-full min-w-0 flex items-center gap-1 overflow-x-auto scrollbar-none pb-1 sm:pb-0">
                 {STATUS_TABS.map(tab => {
                   const count = tab === 'All'
                     ? events.length
@@ -397,7 +487,7 @@ export default function Dashboard() {
               </div>
 
               {/* Right controls */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 shrink-0">
                 <select
                   className="select"
                   style={{ fontSize: '12px', padding: '5px 24px 5px 8px' }}
@@ -487,10 +577,11 @@ export default function Dashboard() {
                 {processedEvents.map(event => (
                   <EventCard
                     key={event.id}
-                    event={event}
+                    event={{...event, mute_notifications: event.id ? mutedEvents.includes(event.id) : false}}
                     onEdit={openEdit}
                     onDelete={handleDeleteEvent}
                     onStatusChange={handleStatusChange}
+                    onToggleMute={handleToggleMute}
                     layout="list"
                   />
                 ))}
@@ -506,10 +597,11 @@ export default function Dashboard() {
                 {processedEvents.map(event => (
                   <EventCard
                     key={event.id}
-                    event={event}
+                    event={{...event, mute_notifications: event.id ? mutedEvents.includes(event.id) : false}}
                     onEdit={openEdit}
                     onDelete={handleDeleteEvent}
                     onStatusChange={handleStatusChange}
+                    onToggleMute={handleToggleMute}
                     layout="grid"
                   />
                 ))}

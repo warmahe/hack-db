@@ -20,5 +20,6 @@ export interface HackathonEvent {
   notify_before_days?: number; 
   is_pinned?: boolean; 
   prize_details?: string; 
+  mute_notifications?: boolean;
   created_at?: string;
 }

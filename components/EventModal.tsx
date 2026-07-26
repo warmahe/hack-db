@@ -254,7 +254,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label">Organizer *</label>
                 <input
@@ -280,7 +280,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label">
                   Registration deadline *
@@ -334,7 +334,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
             <p className="text-xs font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>
               Financials
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="label">Currency</label>
                 <select

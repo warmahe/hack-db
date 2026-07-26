@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { HackathonEvent } from '../types';
-import { ExternalLink, Pencil, Trash2, Star, Calendar, MapPin, Globe, Trophy, Clock } from 'lucide-react';
+import { ExternalLink, Pencil, Trash2, Star, Calendar, MapPin, Globe, Trophy, Clock, Bell, BellOff } from 'lucide-react';
 import { differenceInDays, isPast, parseISO, format } from 'date-fns';
 
 interface EventCardProps {
@@ -11,6 +11,7 @@ interface EventCardProps {
   onEdit: (event: HackathonEvent) => void;
   onDelete: (id: string) => void;
   onStatusChange: (id: string, status: HackathonEvent['status']) => void;
+  onToggleMute?: (id: string) => void;
   layout: 'grid' | 'list';
 }
 
@@ -51,7 +52,7 @@ function formatDate(dateString: string): string {
   }
 }
 
-export default function EventCard({ event, onEdit, onDelete, onStatusChange, layout }: EventCardProps) {
+export default function EventCard({ event, onEdit, onDelete, onStatusChange, onToggleMute, layout }: EventCardProps) {
   const deadlineDate = parseISO(event.registration_deadline);
   const daysLeft = differenceInDays(deadlineDate, new Date());
   const hasPassed = isPast(deadlineDate) && !event.registration_deadline.startsWith(new Date().toISOString().split('T')[0]);
@@ -100,6 +101,15 @@ export default function EventCard({ event, onEdit, onDelete, onStatusChange, lay
       >
         <Pencil size={15} />
       </button>
+      {onToggleMute && (
+        <button
+          onClick={() => onToggleMute(event.id!)}
+          className="btn-icon"
+          title={event.mute_notifications ? "Unmute Notifications" : "Stop Notifications"}
+        >
+          {event.mute_notifications ? <BellOff size={15} style={{ color: '#ef4444' }} /> : <Bell size={15} />}
+        </button>
+      )}
       <button
         onClick={() => onDelete(event.id!)}
         className="btn-icon"
@@ -131,7 +141,7 @@ export default function EventCard({ event, onEdit, onDelete, onStatusChange, lay
   if (layout === 'list') {
     return (
       <div
-        className={`card flex items-center gap-4 px-4 py-3 ${isDimmed ? 'opacity-40' : ''}`}
+        className={`card flex flex-col sm:flex-row items-start sm:items-center gap-4 px-4 py-3 ${isDimmed ? 'opacity-40' : ''}`}
         style={{ borderLeft: `3px solid ${sc.border}` }}
       >
         {/* Pin */}
@@ -174,7 +184,7 @@ export default function EventCard({ event, onEdit, onDelete, onStatusChange, lay
         </div>
 
         {/* Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center justify-between w-full sm:w-auto sm:justify-start gap-2 shrink-0 mt-2 sm:mt-0">
           {statusSelect}
           {actions}
         </div>
@@ -279,7 +289,7 @@ export default function EventCard({ event, onEdit, onDelete, onStatusChange, lay
 
       {/* Card Footer */}
       <div
-        className="px-4 py-3 flex items-center justify-between gap-2"
+        className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
         style={{ borderTop: '1px solid var(--border)' }}
       >
         <div className="flex items-center gap-2 text-xs">
