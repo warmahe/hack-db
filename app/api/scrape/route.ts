@@ -342,8 +342,9 @@ export async function POST(request: Request) {
       }
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Crawler API Failure:', error);
-    return NextResponse.json({ error: error.message || 'Scraper failed.' }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Scraper failed.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

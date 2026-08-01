@@ -1,5 +1,6 @@
-/* app/globals.css */
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* ─────────────────────────────────────────────
    DESIGN SYSTEM — WorkspaceHub
@@ -13,6 +14,17 @@
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Custom Color Tokens mapped to CSS variables */
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border-subtle: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
 
   /* Single accent: indigo-600 — readable in both themes */
   --color-accent: #4f46e5;
@@ -118,40 +130,40 @@ body {
 :root {
   /* Surfaces */
   --surface-0: #ffffff;
-  --surface-1: #f9fafb;
-  --surface-2: #f3f4f6;
-  --surface-3: #e5e7eb;
+  --surface-1: #fafafa;
+  --surface-2: #f4f4f5;
+  --surface-3: #e4e4e7;
 
   /* Borders */
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
 
   /* Text */
-  --text-primary: #111827;
-  --text-secondary: #6b7280;
-  --text-tertiary: #9ca3af;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-tertiary: #a1a1aa;
 
   /* Status colors — muted, not flashy */
-  --status-research: #f59e0b;
-  --status-to-apply: #3b82f6;
-  --status-applied: #8b5cf6;
-  --status-submitted: #ec4899;
-  --status-selected: #10b981;
-  --status-rejected: #ef4444;
+  --status-research: #d97706;
+  --status-to-apply: #2563eb;
+  --status-applied: #7c3aed;
+  --status-submitted: #db2777;
+  --status-selected: #059669;
+  --status-rejected: #dc2626;
 }
 
 html.dark {
-  --surface-0: #111111;
-  --surface-1: #161616;
-  --surface-2: #1c1c1c;
-  --surface-3: #262626;
+  --surface-0: #121214;
+  --surface-1: #09090b;
+  --surface-2: #18181b;
+  --surface-3: #27272a;
 
-  --border: #262626;
-  --border-strong: #333333;
+  --border: #1f1f23;
+  --border-strong: #3f3f46;
 
-  --text-primary: #f9fafb;
-  --text-secondary: #9ca3af;
-  --text-tertiary: #6b7280;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #71717a;
 }
 
 /* ─── Utility classes ───────────────────────── */
@@ -160,17 +172,17 @@ html.dark {
 .card {
   background: var(--surface-0);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
   transition: box-shadow 150ms ease, border-color 150ms ease;
 }
 
 .card:hover {
   border-color: var(--border-strong);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.03);
 }
 
 .dark .card:hover {
-  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
 }
 
 /* Input */
@@ -178,10 +190,10 @@ html.dark {
   width: 100%;
   background: var(--surface-0);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-primary);
   font-size: 13px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
   outline: none;
 }
@@ -189,30 +201,30 @@ html.dark {
   color: var(--text-tertiary);
 }
 .input:focus {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px rgba(124,58,237,0.1);
 }
 
 /* Select */
 .select {
   appearance: none;
   background: var(--surface-0);
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2371717a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
   background-position: right 8px center;
   background-repeat: no-repeat;
   background-size: 16px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-primary);
   cursor: pointer;
   font-size: 13px;
-  padding: 7px 28px 7px 10px;
+  padding: 6px 28px 6px 10px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
   outline: none;
 }
 .select:focus {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px rgba(124,58,237,0.1);
 }
 
 /* Buttons */
@@ -220,23 +232,23 @@ html.dark {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #4f46e5;
+  background: var(--color-accent);
   color: #ffffff;
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 7px 14px;
+  padding: 6px 12px;
   cursor: pointer;
   transition: background 120ms ease, box-shadow 120ms ease;
   white-space: nowrap;
 }
 .btn-primary:hover {
-  background: #4338ca;
-  box-shadow: 0 1px 4px rgba(79,70,229,0.3);
+  background: var(--color-accent-hover);
+  box-shadow: 0 1px 3px rgba(124,58,237,0.2);
 }
 .btn-primary:active {
-  background: #3730a3;
+  background: #6d28d9;
 }
 
 .btn-secondary {
@@ -246,10 +258,10 @@ html.dark {
   background: var(--surface-0);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 7px 14px;
+  padding: 6px 12px;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
   white-space: nowrap;
@@ -266,10 +278,10 @@ html.dark {
   background: transparent;
   color: var(--text-secondary);
   border: none;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 7px 10px;
+  padding: 6px 10px;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;
   white-space: nowrap;
@@ -284,12 +296,12 @@ html.dark {
   align-items: center;
   gap: 6px;
   background: transparent;
-  color: #ef4444;
-  border: 1px solid #fecaca;
-  border-radius: 6px;
-  font-size: 13px;
+  color: #dc2626;
+  border: 1px solid #fee2e2;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 7px 10px;
+  padding: 6px 10px;
   cursor: pointer;
   transition: background 120ms ease;
 }
@@ -297,10 +309,10 @@ html.dark {
   background: #fef2f2;
 }
 .dark .btn-danger {
-  border-color: #7f1d1d;
+  border-color: #991b1b;
 }
 .dark .btn-danger:hover {
-  background: #1c0a0a;
+  background: #180505;
 }
 
 /* Icon button */
@@ -310,7 +322,7 @@ html.dark {
   justify-content: center;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-secondary);
   cursor: pointer;
   padding: 6px;
@@ -325,12 +337,13 @@ html.dark {
 .badge {
   display: inline-flex;
   align-items: center;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  padding: 2px 7px;
-  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: 3px;
   border: 1px solid transparent;
+  font-family: var(--font-mono);
 }
 
 /* Divider */
@@ -342,9 +355,34 @@ html.dark {
 
 /* Label */
 .label {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--text-secondary);
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--surface-3);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Scrollbar none utility */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

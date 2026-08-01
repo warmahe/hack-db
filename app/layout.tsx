@@ -2,6 +2,8 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import NavigationSidebar from '@/components/NavigationSidebar';
+import { ToastProvider } from '@/components/ToastProvider';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -22,8 +24,29 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="antialiased">
-        {children}
+      <head>
+        <script dangerouslySetInnerHTML={{__html: `
+          (function() {
+            try {
+              var saved = localStorage.getItem('wh_theme');
+              var preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              var theme = saved || preferred;
+              if (theme === 'dark') {
+                document.documentElement.classList.add('dark');
+              } else {
+                document.documentElement.classList.remove('dark');
+              }
+            } catch (e) {}
+          })();
+        `}} />
+      </head>
+      <body className="antialiased min-h-screen flex flex-col sm:flex-row bg-surface-1 text-text-primary">
+        <ToastProvider>
+          <NavigationSidebar />
+          <div className="flex-1 min-w-0 pb-16 sm:pb-0">
+            {children}
+          </div>
+        </ToastProvider>
       </body>
     </html>
   );

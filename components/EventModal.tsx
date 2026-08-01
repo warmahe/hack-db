@@ -39,18 +39,11 @@ function formatDisplay(dateStr: string): string {
 }
 
 export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: EventModalProps) {
-  const [form, setForm] = useState<HackathonEvent>(INITIAL_FORM);
-  const [scrapeUrl, setScrapeUrl] = useState('');
-  const [isScraping, setIsScraping] = useState(false);
-  const [scrapeError, setScrapeError] = useState<string | null>(null);
-  const [notifStatus, setNotifStatus] = useState('default');
-  const firstInputRef = useRef<HTMLInputElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
+  // Use state initializer to perform form setup only when modal mounts/remounts.
+  // The component is re-mounted by using key={isOpen ? id : 'closed'} at the parent.
+  const [form, setForm] = useState<HackathonEvent>(() => {
     if (eventToEdit) {
-      setForm({
+      return {
         ...eventToEdit,
         event_url: eventToEdit.event_url || '',
         currency: eventToEdit.currency || 'USD',
@@ -58,25 +51,35 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
         notify_before_days: eventToEdit.notify_before_days ?? 1,
         is_pinned: eventToEdit.is_pinned || false,
         prize_details: eventToEdit.prize_details || '',
-      });
-      setScrapeUrl(eventToEdit.event_url || '');
-    } else {
-      setForm(INITIAL_FORM);
-      setScrapeUrl('');
+      };
     }
-    setScrapeError(null);
+    return INITIAL_FORM;
+  });
 
+  const [scrapeUrl, setScrapeUrl] = useState(() => eventToEdit?.event_url || '');
+  const [isScraping, setIsScraping] = useState(false);
+  const [scrapeError, setScrapeError] = useState<string | null>(null);
+  const [notifStatus, setNotifStatus] = useState(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
-      setNotifStatus(Notification.permission);
+      return Notification.permission;
     }
+    return 'default';
+  });
+  const firstInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
-    // Focus first input after animation
-    setTimeout(() => firstInputRef.current?.focus(), 50);
-  }, [isOpen, eventToEdit]);
-
-  // Close on Escape
+  // Focus first input on open
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    if (isOpen) {
+      setTimeout(() => firstInputRef.current?.focus(), 50);
+    }
+  }, [isOpen]);
+
+  // Close modal on Escape keypress
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
     if (isOpen) window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
@@ -84,7 +87,10 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
   const update = (patch: Partial<HackathonEvent>) => setForm(prev => ({ ...prev, ...patch }));
 
   const handleAutoScrape = async () => {
-    if (!scrapeUrl) { setScrapeError('Enter a URL to autofill.'); return; }
+    if (!scrapeUrl) {
+      setScrapeError('Enter a URL to autofill.');
+      return;
+    }
     setScrapeError(null);
     setIsScraping(true);
     try {
@@ -94,7 +100,9 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
         body: JSON.stringify({ url: scrapeUrl }),
       });
       const parsed = await res.json();
-      if (!res.ok || !parsed.success) throw new Error(parsed.error || 'Could not parse page. Fill manually.');
+      if (!res.ok || !parsed.success) {
+        throw new Error(parsed.error || 'Could not parse page. Fill manually.');
+      }
       const d = parsed.data;
       setForm(prev => ({
         ...prev,
@@ -109,8 +117,9 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
         custom_dates:          d.custom_dates?.length  ? d.custom_dates : prev.custom_dates,
         event_url:             scrapeUrl,
       }));
-    } catch (err: any) {
-      setScrapeError(err.message || 'An error occurred.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'An error occurred.';
+      setScrapeError(msg);
     } finally {
       setIsScraping(false);
     }
@@ -141,31 +150,26 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(2px)', animation: 'fade-in 120ms ease-out' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]"
+      style={{ animation: 'fade-in 120ms ease-out' }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="w-full flex flex-col"
+        className="w-full flex flex-col max-h-[90vh] bg-surface-0 border rounded shadow-xl overflow-hidden"
         style={{
-          maxWidth: '680px',
-          maxHeight: '90vh',
-          background: 'var(--surface-0)',
-          border: '1px solid var(--border)',
-          borderRadius: '10px',
-          boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
+          maxWidth: '620px',
+          borderColor: 'var(--border)',
           animation: 'modal-in 150ms ease-out',
-          overflow: 'hidden',
         }}
       >
         {/* ── Modal Header ── */}
         <div
-          className="flex items-center justify-between px-5 py-4 shrink-0"
-          style={{ borderBottom: '1px solid var(--border)' }}
+          className="flex items-center justify-between px-5 py-4 border-b shrink-0"
+          style={{ borderColor: 'var(--border)' }}
         >
           <div className="flex items-center gap-3">
             <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {eventToEdit ? 'Edit Hackathon' : 'Track Hackathon'}
+              {eventToEdit ? 'Edit Hackathon Tracking' : 'Track New Hackathon'}
             </h2>
 
             {/* Pin toggle */}
@@ -174,35 +178,34 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
               onClick={() => update({ is_pinned: !form.is_pinned })}
               className="btn-ghost"
               style={{
-                fontSize: '12px',
+                fontSize: '11px',
                 padding: '4px 8px',
                 color: form.is_pinned ? '#d97706' : 'var(--text-tertiary)',
               }}
             >
               <Star
-                size={13}
-                className={form.is_pinned ? 'fill-amber-400 text-amber-400' : ''}
+                size={12}
+                className={form.is_pinned ? 'fill-amber-500 text-amber-500 mr-1' : 'mr-1'}
               />
               {form.is_pinned ? 'Pinned' : 'Pin'}
             </button>
           </div>
 
           <button onClick={onClose} className="btn-icon">
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
-        {/* ── Scrollable Body ── */}
+        {/* ── Scrollable Form Body ── */}
         <form
           onSubmit={(e) => { e.preventDefault(); onSave(form); }}
           ref={formRef}
-          className="flex-1 overflow-y-auto px-5 py-4 space-y-5"
+          className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
         >
-
-          {/* ── Autofill section (new events only) ── */}
+          {/* Autofill input (for new events only) */}
           {!eventToEdit && (
-            <section>
-              <p className="label">Autofill from URL</p>
+            <section className="space-y-1.5">
+              <p className="label">Autofill details from site URL</p>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Link size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-tertiary)' }} />
@@ -210,7 +213,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                     type="url"
                     className="input"
                     style={{ paddingLeft: '32px' }}
-                    placeholder="Paste Devpost, Devfolio, Unstop, Luma…"
+                    placeholder="Paste Devpost, Devfolio, Unstop, or Luma link..."
                     value={scrapeUrl}
                     onChange={e => setScrapeUrl(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAutoScrape(); } }}
@@ -221,34 +224,34 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                   onClick={handleAutoScrape}
                   disabled={isScraping}
                   className="btn-primary shrink-0"
-                  style={{ padding: '7px 14px', opacity: isScraping ? 0.7 : 1 }}
+                  style={{ padding: '6px 12px', opacity: isScraping ? 0.7 : 1 }}
                 >
-                  {isScraping
-                    ? <Loader2 size={13} className="animate-spin" />
-                    : <Zap size={13} />
-                  }
-                  {isScraping ? 'Parsing…' : 'Autofill'}
+                  {isScraping ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Zap size={13} />
+                  )}
+                  <span>{isScraping ? 'Parsing...' : 'Autofill'}</span>
                 </button>
               </div>
               {scrapeError && (
-                <p className="text-xs mt-1.5" style={{ color: '#ef4444' }}>{scrapeError}</p>
+                <p className="text-[11px] font-medium" style={{ color: '#ef4444' }}>{scrapeError}</p>
               )}
             </section>
           )}
 
-          {/* ── Divider ── */}
           {!eventToEdit && <hr className="divider" />}
 
-          {/* ── Core details ── */}
+          {/* Form Fields */}
           <section className="space-y-3">
             <div>
-              <label className="label">Event name *</label>
+              <label className="label">Event Name *</label>
               <input
                 ref={firstInputRef}
                 type="text"
                 required
                 className="input"
-                placeholder="e.g. Smart India Hackathon 2025"
+                placeholder="e.g. Smart India Hackathon 2026"
                 value={form.event_name}
                 onChange={e => update({ event_name: e.target.value })}
               />
@@ -267,11 +270,11 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                 />
               </div>
               <div>
-                <label className="label">Format</label>
+                <label className="label">Format Mode</label>
                 <select
                   className="select w-full"
                   value={form.event_mode}
-                  onChange={e => update({ event_mode: e.target.value as any })}
+                  onChange={e => update({ event_mode: e.target.value as HackathonEvent['event_mode'] })}
                 >
                   <option value="Online">Online</option>
                   <option value="Offline">Offline</option>
@@ -283,7 +286,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label">
-                  Registration deadline *
+                  Registration Deadline *
                   {form.registration_deadline && (
                     <span className="ml-2 font-normal" style={{ color: 'var(--text-tertiary)' }}>
                       ({formatDisplay(form.registration_deadline)})
@@ -299,11 +302,11 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                 />
               </div>
               <div>
-                <label className="label">Status</label>
+                <label className="label">Dashboard Stage</label>
                 <select
                   className="select w-full"
                   value={form.status}
-                  onChange={e => update({ status: e.target.value as any })}
+                  onChange={e => update({ status: e.target.value as HackathonEvent['status'] })}
                 >
                   <option value="Needs Research">Needs Research</option>
                   <option value="To Apply">To Apply</option>
@@ -320,7 +323,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
               <input
                 type="url"
                 className="input"
-                placeholder="https://devpost.com/…"
+                placeholder="https://devpost.com/your-hackathon"
                 value={form.event_url || ''}
                 onChange={e => update({ event_url: e.target.value })}
               />
@@ -329,10 +332,10 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
 
           <hr className="divider" />
 
-          {/* ── Financials ── */}
-          <section>
-            <p className="text-xs font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>
-              Financials
+          {/* Financials */}
+          <section className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+              Financials & Incentives
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -340,14 +343,14 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                 <select
                   className="select w-full"
                   value={form.currency || 'USD'}
-                  onChange={e => update({ currency: e.target.value as any })}
+                  onChange={e => update({ currency: e.target.value as 'USD' | 'INR' })}
                 >
                   <option value="USD">USD ($)</option>
                   <option value="INR">INR (₹)</option>
                 </select>
               </div>
               <div>
-                <label className="label">Entry fee</label>
+                <label className="label">Registration Fee</label>
                 <input
                   type="number"
                   min="0"
@@ -357,11 +360,11 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                 />
               </div>
               <div>
-                <label className="label">Prize pool</label>
+                <label className="label">Prize Pool / Award</label>
                 <input
                   type="text"
                   className="input"
-                  placeholder="e.g. $10,000"
+                  placeholder="e.g. $10,000 Cash"
                   value={form.prize_details || ''}
                   onChange={e => update({ prize_details: e.target.value })}
                 />
@@ -371,26 +374,26 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
 
           <hr className="divider" />
 
-          {/* ── Milestones ── */}
-          <section>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Milestones & rounds
+          {/* Milestones */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+                Additional Milestones & Rounds
               </p>
               <button
                 type="button"
                 onClick={addMilestone}
                 className="btn-ghost"
-                style={{ fontSize: '12px', padding: '4px 8px' }}
+                style={{ fontSize: '11px', padding: '3px 6px' }}
               >
-                <Plus size={13} />
-                Add date
+                <Plus size={12} />
+                <span>Add milestone</span>
               </button>
             </div>
 
             {!form.custom_dates?.length ? (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
-                No milestones added yet.
+              <p className="text-[11px] italic" style={{ color: 'var(--text-tertiary)' }}>
+                No custom milestones defined yet.
               </p>
             ) : (
               <div className="space-y-2">
@@ -400,7 +403,7 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                       type="text"
                       required
                       className="input flex-1"
-                      placeholder="Label, e.g. Round 2 Results"
+                      placeholder="e.g. Round 1 Results"
                       value={m.label}
                       onChange={e => updateMilestone(i, 'label', e.target.value)}
                     />
@@ -408,22 +411,21 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
                       type="date"
                       required
                       className="input"
-                      style={{ width: '140px' }}
+                      style={{ width: '130px' }}
                       value={m.date}
                       onChange={e => updateMilestone(i, 'date', e.target.value)}
                     />
                     {m.date && (
-                      <span className="text-xs shrink-0" style={{ color: 'var(--text-tertiary)' }}>
+                      <span className="text-[10px] shrink-0 font-mono text-stone-400">
                         {formatDisplay(m.date)}
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => removeMilestone(i)}
-                      className="btn-icon shrink-0"
-                      style={{ color: '#ef4444' }}
+                      className="btn-icon text-red-500 w-7 h-7"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 ))}
@@ -433,14 +435,14 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
 
           <hr className="divider" />
 
-          {/* ── Notes ── */}
+          {/* Personal Notes */}
           <section>
-            <label className="label">Notes</label>
+            <label className="label">My Personal Notes</label>
             <textarea
-              rows={3}
-              className="input"
-              style={{ resize: 'vertical', minHeight: '72px' }}
-              placeholder="Team members, tech stack, ideas, requirements…"
+              rows={2}
+              className="input text-xs"
+              style={{ resize: 'vertical', minHeight: '56px' }}
+              placeholder="Jot down team info, tech stack idea, submission requirements, etc."
               value={form.my_notes || ''}
               onChange={e => update({ my_notes: e.target.value })}
             />
@@ -448,18 +450,17 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
 
           <hr className="divider" />
 
-          {/* ── Reminders ── */}
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <Bell size={14} style={{ color: 'var(--text-tertiary)' }} />
-              <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Reminders
-              </p>
+          {/* Notifications Reminders */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                <Bell size={12} /> Deadline Reminders
+              </span>
               <span
-                className="text-xs ml-auto"
+                className="text-[10px] font-semibold"
                 style={{ color: notifStatus === 'granted' ? '#10b981' : 'var(--text-tertiary)' }}
               >
-                {notifStatus === 'granted' ? 'Enabled' : notifStatus === 'denied' ? 'Blocked by browser' : 'Not enabled'}
+                {notifStatus === 'granted' ? 'Notifications active' : notifStatus === 'denied' ? 'Alerts blocked by browser' : 'Inactive'}
               </span>
             </div>
 
@@ -467,41 +468,43 @@ export default function EventModal({ isOpen, onClose, onSave, eventToEdit }: Eve
               <button
                 type="button"
                 onClick={requestNotif}
-                className="btn-secondary w-full justify-center"
-                style={{ fontSize: '12px' }}
+                className="btn-secondary w-full justify-center text-xs py-1.5"
               >
-                Enable browser notifications
+                Request browser alert permissions
               </button>
             ) : (
-              <select
-                className="select w-full"
-                style={{ maxWidth: '240px' }}
-                value={form.notify_before_days}
-                onChange={e => update({ notify_before_days: parseInt(e.target.value) })}
-              >
-                <option value={0}>On deadline day</option>
-                <option value={1}>1 day before</option>
-                <option value={2}>2 days before</option>
-                <option value={3}>3 days before</option>
-              </select>
+              <div className="flex items-center gap-2 text-xs">
+                <span style={{ color: 'var(--text-secondary)' }}>Notify me:</span>
+                <select
+                  className="select py-1 text-xs"
+                  style={{ maxWidth: '180px', padding: '3px 24px 3px 6px' }}
+                  value={form.notify_before_days}
+                  onChange={e => update({ notify_before_days: parseInt(e.target.value, 10) })}
+                >
+                  <option value={0}>On the deadline day</option>
+                  <option value={1}>1 day before</option>
+                  <option value={2}>2 days before</option>
+                  <option value={3}>3 days before</option>
+                </select>
+              </div>
             )}
           </section>
         </form>
 
         {/* ── Footer ── */}
         <div
-          className="flex items-center justify-end gap-2 px-5 py-4 shrink-0"
+          className="flex items-center justify-end gap-2 px-5 py-4 border-t shrink-0"
           style={{ borderTop: '1px solid var(--border)' }}
         >
-          <button type="button" onClick={onClose} className="btn-ghost">
+          <button type="button" onClick={onClose} className="btn-ghost py-1.5">
             Cancel
           </button>
           <button
             type="button"
             onClick={() => formRef.current?.requestSubmit()}
-            className="btn-primary"
+            className="btn-primary py-1.5"
           >
-            {eventToEdit ? 'Save changes' : 'Add hackathon'}
+            {eventToEdit ? 'Save Changes' : 'Track Hackathon'}
           </button>
         </div>
       </div>
