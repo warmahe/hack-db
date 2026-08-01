@@ -11,13 +11,13 @@ import {
   saveDailyNote,
   TodoItem
 } from '../lib/localStorageDB';
-import { Plus, Trash2, Check, CornerDownLeft, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Check, CornerDownLeft, Loader2, Play, Pause, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
 
 const P = {
-  high:   { label: 'High',   dot: '#ef4444', text: '#dc2626', bg: '#fef2f2' },
-  medium: { label: 'Medium', dot: '#f59e0b', text: '#d97706', bg: '#fffbeb' },
-  low:    { label: 'Low',    dot: '#9ca3af', text: '#6b7280', bg: 'var(--surface-2)' },
+  high:   { label: 'High',   dot: '#ef4444', text: '#ef4444', bg: 'rgba(239, 68, 68, 0.08)' },
+  medium: { label: 'Medium', dot: '#f59e0b', text: '#f59e0b', bg: 'rgba(245, 158, 11, 0.08)' },
+  low:    { label: 'Low',    dot: '#3b82f6', text: '#3b82f6', bg: 'rgba(59, 130, 246, 0.08)' },
 };
 
 function Ring({ pct }: { pct: number }) {
@@ -30,7 +30,7 @@ function Ring({ pct }: { pct: number }) {
       <circle
         cx="22" cy="22" r={r}
         fill="none"
-        stroke={pct === 100 ? '#10b981' : '#4f46e5'}
+        stroke="var(--text-primary)"
         strokeWidth="3"
         strokeDasharray={`${dash} ${circ}`}
         strokeLinecap="round"
@@ -51,7 +51,13 @@ export default function TodoList() {
   const isInitialLoad = useRef(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch initial data from local storage DB
+  // ── Pomodoro Timer States ──
+  const [pomoSeconds, setPomoSeconds] = useState(1500); // 25 mins
+  const [pomoRunning, setPomoRunning] = useState(false);
+  const [pomoMode, setPomoMode] = useState<'work' | 'break'>('work');
+  const totalPomoDuration = pomoMode === 'work' ? 1500 : 300;
+
+  // ── Fetch initial data from local storage DB ──
   useEffect(() => {
     async function loadData() {
       setIsLoading(true);
@@ -71,7 +77,43 @@ export default function TodoList() {
     loadData();
   }, []);
 
-  // Debounced auto-save effect for Daily Notes
+  // ── Pomodoro Timer Ticker ──
+  useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+    if (pomoRunning) {
+      interval = setInterval(() => {
+        setPomoSeconds(prev => {
+          if (prev <= 1) {
+            setPomoRunning(false);
+            // play sound notification
+            try {
+              const audioCtx = new window.AudioContext();
+              const osc = audioCtx.createOscillator();
+              const gainNode = audioCtx.createGain();
+              osc.connect(gainNode);
+              gainNode.connect(audioCtx.destination);
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(520, audioCtx.currentTime); // 520Hz tone
+              gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+              osc.start();
+              osc.stop(audioCtx.currentTime + 0.3); // beep for 0.3s
+            } catch {}
+
+            alert(pomoMode === 'work' ? 'Pomodoro finished! Take a break.' : 'Break finished! Back to work.');
+            const nextMode = pomoMode === 'work' ? 'break' : 'work';
+            setPomoMode(nextMode);
+            return nextMode === 'work' ? 1500 : 300;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [pomoRunning, pomoMode]);
+
+  // ── Debounced auto-save effect for Daily Notes ──
   useEffect(() => {
     if (isInitialLoad.current) return;
 
@@ -84,7 +126,7 @@ export default function TodoList() {
       } finally {
         setIsSavingNote(false);
       }
-    }, 800); // 800ms debounce interval
+    }, 800);
 
     return () => clearTimeout(delayDebounceFn);
   }, [note]);
@@ -104,7 +146,6 @@ export default function TodoList() {
       setTodos(prev => [data, ...prev]);
       setInput('');
       inputRef.current?.focus();
-      // Dispatch custom event to notify main dashboard of updates
       window.dispatchEvent(new CustomEvent('activity_log_updated'));
     } catch (err) {
       console.error('Error adding task:', err);
@@ -131,7 +172,7 @@ export default function TodoList() {
     }
   };
 
-  // Remove a task
+  // Delete a task
   const remove = async (id: string) => {
     try {
       await deleteTodo(id);
@@ -160,12 +201,29 @@ export default function TodoList() {
   const grouped: Record<TodoItem['priority'], TodoItem[]> = { high: [], medium: [], low: [] };
   active.forEach(t => grouped[t.priority].push(t));
 
+  // ── Priority Heatmap Percentages ──
+  const maxPriorityCount = Math.max(1, grouped.high.length, grouped.medium.length, grouped.low.length);
+  const highHeatPercent = (grouped.high.length / maxPriorityCount) * 100;
+  const mediumHeatPercent = (grouped.medium.length / maxPriorityCount) * 100;
+  const lowHeatPercent = (grouped.low.length / maxPriorityCount) * 100;
+
   const today = format(new Date(), 'EEEE, dd MMM');
+
+  const formatTimer = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const resetPomo = () => {
+    setPomoRunning(false);
+    setPomoSeconds(pomoMode === 'work' ? 1500 : 300);
+  };
 
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-6 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-[#4f46e5]" />
+        <Loader2 className="w-4 h-4 animate-spin text-zinc-900 dark:text-zinc-50" />
         <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-mono">Syncing focus board...</span>
       </div>
     );
@@ -173,10 +231,11 @@ export default function TodoList() {
 
   return (
     <section className="space-y-4">
+      {/* Header */}
       <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
         <div>
-          <h2 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }} className="uppercase tracking-wider">
-            Focus Board
+          <h2 style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }} className="uppercase tracking-wider">
+            Focus Command Board
           </h2>
           <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '1px' }}>
             {today}
@@ -185,10 +244,10 @@ export default function TodoList() {
         {done.length > 0 && (
           <button
             onClick={clearDone}
-            className="btn-ghost"
-            style={{ fontSize: '11px', padding: '2px 6px' }}
+            className="btn-ghost text-xs"
+            style={{ padding: '4px 8px' }}
           >
-            Clear completed
+            Clear Done
           </button>
         )}
       </div>
@@ -206,17 +265,17 @@ export default function TodoList() {
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Add focus task..."
+            placeholder="Add task to study deck..."
             style={{
               flex: 1,
               background: 'transparent',
               border: 'none',
               outline: 'none',
-              fontSize: '12px',
+              fontSize: '13px',
               color: 'var(--text-primary)',
             }}
           />
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {(['high', 'medium', 'low'] as const).map(p => (
               <button
                 key={p}
@@ -224,14 +283,10 @@ export default function TodoList() {
                 onClick={() => setPriority(p)}
                 title={`Priority: ${P[p].label}`}
                 style={{
-                  width: '7px', height: '7px',
+                  width: '8px', height: '8px',
                   borderRadius: '50%',
                   background: P[p].dot,
-                  opacity: priority === p ? 1 : 0.3,
-                  border: priority === p ? `1.5px solid ${P[p].dot}` : 'none',
-                  transition: 'opacity 120ms',
-                  cursor: 'pointer',
-                  padding: 0,
+                  opacity: priority === p ? 1 : 0.25,
                 }}
               />
             ))}
@@ -239,31 +294,53 @@ export default function TodoList() {
           <button
             type="submit"
             className="btn-icon shrink-0 p-1"
-            style={{ color: input.trim() ? '#4f46e5' : 'var(--text-tertiary)' }}
+            style={{ color: input.trim() ? 'var(--text-primary)' : 'var(--text-tertiary)' }}
           >
             <CornerDownLeft size={12} />
           </button>
         </form>
 
+        {/* Priority Heatmap Bar Widget */}
+        <div className="card p-3 space-y-1.5">
+          <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+            Urgency Density Heatmap
+          </p>
+          <div className="flex items-end gap-2.5 h-12 pt-1">
+            <div className="flex-1 flex flex-col items-center">
+              <div className="w-full bg-red-500 rounded-t transition-all duration-300" style={{ height: `${highHeatPercent}%` }} />
+              <span className="text-[9px] mt-1 font-bold text-zinc-400">{grouped.high.length} High</span>
+            </div>
+            <div className="flex-1 flex flex-col items-center">
+              <div className="w-full bg-amber-500 rounded-t transition-all duration-300" style={{ height: `${mediumHeatPercent}%` }} />
+              <span className="text-[9px] mt-1 font-bold text-zinc-400">{grouped.medium.length} Med</span>
+            </div>
+            <div className="flex-1 flex flex-col items-center">
+              <div className="w-full bg-blue-500 rounded-t transition-all duration-300" style={{ height: `${lowHeatPercent}%` }} />
+              <span className="text-[9px] mt-1 font-bold text-zinc-400">{grouped.low.length} Low</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Todos list */}
         {active.length === 0 && todos.length === 0 ? (
           <div
             className="card flex flex-col items-center justify-center py-6 text-center"
             style={{ borderStyle: 'dashed' }}
           >
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
               Nothing to focus on yet.
             </p>
-            <p style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+            <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
               Add items to check off today.
             </p>
           </div>
         ) : active.length === 0 ? (
-          <div className="card flex flex-col items-center justify-center py-5 text-center">
-            <Check size={16} style={{ color: '#10b981', marginBottom: '4px' }} strokeWidth={2.5} />
-            <p style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+          <div className="card flex flex-col items-center justify-center py-5 text-center bg-surface-1">
+            <Check size={16} style={{ color: 'var(--text-primary)', marginBottom: '4px' }} strokeWidth={3} />
+            <p style={{ fontSize: '13.5px', fontWeight: 650, color: 'var(--text-primary)' }}>
               Focus complete
             </p>
-            <p style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+            <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
               All items checked off!
             </p>
           </div>
@@ -283,10 +360,10 @@ export default function TodoList() {
                         display: 'inline-block',
                       }}
                     />
-                    <span style={{ fontSize: '10px', fontWeight: 600, color: P[p].text }}>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: P[p].text }}>
                       {P[p].label} Priority
                     </span>
-                    <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
                       ({items.length})
                     </span>
                   </div>
@@ -309,7 +386,7 @@ export default function TodoList() {
 
         {done.length > 0 && (
           <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            <p style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginBottom: '4px', paddingLeft: '4px' }}>
+            <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '4px', paddingLeft: '4px' }}>
               Completed ({done.length})
             </p>
             <div className="space-y-1">
@@ -325,25 +402,25 @@ export default function TodoList() {
           </div>
         )}
 
-        {/* Completion Ring Card */}
+        {/* Completion progress bar block */}
         <div className="card p-2.5 flex items-center justify-between gap-3 bg-surface-1">
           <div className="flex items-center gap-3">
             <div className="relative shrink-0 flex items-center justify-center" style={{ width: '40px', height: '40px' }}>
               <Ring pct={pct} />
               <span
-                className="absolute text-[9px] font-semibold"
+                className="absolute text-[10px] font-bold"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {pct}%
               </span>
             </div>
             <div>
-              <p style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {done.length} of {todos.length} Complete
+              <p style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {done.length} of {todos.length} Done
               </p>
-              <p style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
+              <p style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
                 {todos.length === 0
-                  ? 'No tasks active'
+                  ? 'No active tasks'
                   : pct === 100
                   ? 'All goals achieved!'
                   : `${active.length} focus items left`}
@@ -352,15 +429,76 @@ export default function TodoList() {
           </div>
         </div>
 
-        {/* Quick Daily Note Card */}
+        {/* ── Pomodoro Timer Integration Widget ── */}
+        <div className="card p-3.5 space-y-3 bg-surface-0 border">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+              Pomodoro Focus Session
+            </p>
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50">
+              {pomoMode === 'work' ? 'STUDY MODE' : 'BREAK MODE'}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            {/* Circular Timer Ring Layout */}
+            <div className="flex items-center gap-3">
+              <div className="relative flex items-center justify-center" style={{ width: '44px', height: '44px' }}>
+                <svg width="44" height="44" viewBox="0 0 44 44" style={{ transform: 'rotate(-90deg)' }}>
+                  <circle cx="22" cy="22" r="19" fill="none" stroke="var(--surface-3)" strokeWidth="3" />
+                  <circle
+                    cx="22" cy="22" r="19"
+                    fill="none"
+                    stroke="var(--text-primary)"
+                    strokeWidth="3"
+                    strokeDasharray={`${(pomoSeconds / totalPomoDuration) * 2 * Math.PI * 19} ${2 * Math.PI * 19}`}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="absolute text-[12px] font-mono font-bold text-primary">
+                  {formatTimer(pomoSeconds)}
+                </span>
+              </div>
+
+              <div>
+                <p className="text-[13px] font-bold text-primary">Focus Session</p>
+                <p className="text-[10.5px] text-zinc-400">
+                  {pomoMode === 'work' ? 'Stay focused for 25m' : 'Rest and recharge for 5m'}
+                </p>
+              </div>
+            </div>
+
+            {/* Timer Controls */}
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPomoRunning(!pomoRunning)}
+                className="btn-icon p-1.5 hover:bg-surface-2 rounded-md border"
+                style={{ borderColor: 'var(--border)' }}
+                title={pomoRunning ? 'Pause' : 'Start'}
+              >
+                {pomoRunning ? <Pause size={13} className="text-zinc-900 dark:text-zinc-50" /> : <Play size={13} className="text-zinc-900 dark:text-zinc-50" />}
+              </button>
+              <button
+                onClick={resetPomo}
+                className="btn-icon p-1.5 hover:bg-surface-2 rounded-md border"
+                style={{ borderColor: 'var(--border)' }}
+                title="Reset timer"
+              >
+                <RotateCcw size={13} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Scratchpad Daily Note */}
         <div className="card px-3 py-2 space-y-1.5">
           <div className="flex items-center justify-between">
-            <p style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-tertiary)' }} className="uppercase tracking-wider">
+            <p style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary)' }} className="uppercase tracking-wider">
               Scratchpad Note
             </p>
             {isSavingNote && (
-              <span className="text-[9px] text-stone-400 dark:text-zinc-500 flex items-center gap-0.5 font-mono">
-                <Loader2 className="w-2 h-2 animate-spin" /> Saving...
+              <span className="text-[10px] text-stone-400 dark:text-zinc-500 flex items-center gap-0.5 font-mono">
+                <Loader2 className="w-2.5 h-2.5 animate-spin" /> Saving...
               </span>
             )}
           </div>
@@ -368,14 +506,14 @@ export default function TodoList() {
             rows={3}
             value={note}
             onChange={e => setNote(e.target.value)}
-            placeholder="Jot down notes or ideas for today..."
+            placeholder="Jot down notes or quick coordinates..."
             style={{
               width: '100%',
               background: 'transparent',
               border: 'none',
               outline: 'none',
               resize: 'none',
-              fontSize: '11px',
+              fontSize: '13px',
               color: 'var(--text-primary)',
               lineHeight: '1.5',
             }}
@@ -397,10 +535,10 @@ function TaskRow({
 }) {
   return (
     <div
-      className="group card flex items-center gap-2.5 px-2.5 py-1.5"
+      className="group card flex items-center gap-2.5 px-2.5 py-2 bg-surface-0 border border-zinc-200 dark:border-zinc-800/80"
       style={{
-        opacity: todo.is_completed ? 0.5 : 1,
-        borderLeft: `2px solid ${todo.is_completed ? 'var(--border)' : P[todo.priority].dot}`,
+        opacity: todo.is_completed ? 0.45 : 1,
+        borderLeft: `2.5px solid ${todo.is_completed ? 'var(--border)' : P[todo.priority].dot}`,
       }}
     >
       <button
@@ -408,19 +546,19 @@ function TaskRow({
         onClick={onToggle}
         style={{
           flexShrink: 0,
-          width: '14px', height: '14px',
+          width: '16px', height: '16px',
           borderRadius: '50%',
-          border: `1.5px solid ${todo.is_completed ? '#4f46e5' : 'var(--border-strong)'}`,
-          background: todo.is_completed ? '#4f46e5' : 'transparent',
+          border: `1.5px solid ${todo.is_completed ? 'var(--color-accent)' : 'var(--border-strong)'}`,
+          background: todo.is_completed ? 'var(--color-accent)' : 'transparent',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           cursor: 'pointer',
         }}
       >
-        {todo.is_completed && <Check size={8} color="#fff" strokeWidth={3} />}
+        {todo.is_completed && <Check size={10} color="var(--color-accent-text)" strokeWidth={3.5} />}
       </button>
 
       <span
-        className="flex-1 text-xs truncate"
+        className="flex-1 text-[13.5px] truncate"
         style={{
           color: 'var(--text-primary)',
           textDecoration: todo.is_completed ? 'line-through' : 'none',
@@ -432,10 +570,10 @@ function TaskRow({
       <button
         type="button"
         onClick={() => onRemove(todo.id)}
-        className="btn-icon opacity-0 group-hover:opacity-100 p-0.5 text-red-500"
+        className="btn-icon opacity-100 sm:opacity-0 group-hover:opacity-100 p-0.5 text-red-500 hover:text-red-650"
         title="Remove"
       >
-        <Trash2 size={11} />
+        <Trash2 size={12} />
       </button>
     </div>
   );

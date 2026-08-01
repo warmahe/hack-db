@@ -2,6 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { HackathonEvent } from '../types';
 import {
   getHackathons,
@@ -22,14 +23,16 @@ import { useToast } from './ToastProvider';
 import {
   Plus, LayoutGrid, List, Search, Sun, Moon,
   Bell, Calendar as CalendarIcon, Star, CheckCircle2, Flame,
-  Clock, History, ArrowUpRight, X, Settings
+  Clock, History, ArrowUpRight, X, Settings, Eye, EyeOff
 } from 'lucide-react';
+import { getBoardCards, BoardCard } from '../lib/localStorageDB';
 import { differenceInDays, isPast, parseISO, format } from 'date-fns';
 
 const STATUS_TABS = ['All', 'Needs Research', 'To Apply', 'Applied', 'Idea Submitted', 'Selected', 'Rejected'] as const;
 type StatusType = typeof STATUS_TABS[number];
 
 export default function Dashboard() {
+  const router = useRouter();
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem('wh_theme') as 'light' | 'dark' | null;
@@ -61,7 +64,7 @@ export default function Dashboard() {
   const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [centerTab, setCenterTab] = useState<'workspace' | 'timeline' | 'calendar'>('workspace');
-  const [search, setSearch] = useState('');
+  const search = '';
   const [modeFilter, setModeFilter] = useState<'All' | 'Online' | 'Offline' | 'Hybrid'>('All');
   const [statusFilter, setStatusFilter] = useState<StatusType>('All');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -78,6 +81,12 @@ export default function Dashboard() {
     const data = localStorage.getItem('wh_dismissed_notifications');
     try { return data ? JSON.parse(data) : []; } catch { return []; }
   });
+
+  // Focus Mode & Command Palette States
+  const [isFocusMode, setIsFocusMode] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [commandSearchQuery, setCommandSearchQuery] = useState('');
+  const [boardCards, setBoardCards] = useState<BoardCard[]>([]);
 
   // ── Helper to apply HTML dark class ───────────────────
   const applyTheme = (t: 'light' | 'dark') => {
@@ -114,6 +123,13 @@ export default function Dashboard() {
     }
   }, []);
 
+  const fetchBoardCards = useCallback(async () => {
+    try {
+      const data = await getBoardCards();
+      setBoardCards(data);
+    } catch {}
+  }, []);
+
   // ── Theme & Database init ──────────────────────────────
   useEffect(() => {
     setTimeout(() => {
@@ -121,17 +137,31 @@ export default function Dashboard() {
       fetchEvents();
       fetchLogs();
       fetchNotifSettings();
+      fetchBoardCards();
     }, 0);
     applyTheme(theme);
 
     const handleLogUpdate = () => {
       fetchLogs();
       getHackathons().then(setEvents);
+      getBoardCards().then(setBoardCards);
     };
 
     window.addEventListener('activity_log_updated', handleLogUpdate);
     return () => window.removeEventListener('activity_log_updated', handleLogUpdate);
-  }, [fetchEvents, fetchLogs, fetchNotifSettings, theme]);
+  }, [fetchEvents, fetchLogs, fetchNotifSettings, fetchBoardCards, theme]);
+
+  // Focus Mode Body Toggle
+  useEffect(() => {
+    if (isFocusMode) {
+      document.body.classList.add('focus-mode');
+    } else {
+      document.body.classList.remove('focus-mode');
+    }
+    return () => {
+      document.body.classList.remove('focus-mode');
+    };
+  }, [isFocusMode]);
 
   // ── Switch Theme ──────────────────────────────────────
   const toggleTheme = () => {
@@ -141,12 +171,12 @@ export default function Dashboard() {
     applyTheme(next);
   };
 
-  // ── Keyboard shortcut focus ───────────────────────────
+  // ── Keyboard shortcut focus (Cmd+K Command Palette) ──
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();
-        document.getElementById('search-input')?.focus();
+        setIsCommandPaletteOpen(prev => !prev);
       }
     };
     window.addEventListener('keydown', handler);
@@ -526,42 +556,48 @@ export default function Dashboard() {
             </h1>
           </div>
 
-          {/* Search — Center */}
-          <div className="flex-1 hidden sm:flex" style={{ maxWidth: '300px' }}>
-            <div className="relative w-full">
+          {/* Search — Center (Triggers Command Palette Modal) */}
+          <div className="flex-1 hidden sm:flex cursor-pointer animate-fade-in" style={{ maxWidth: '300px' }} onClick={() => setIsCommandPaletteOpen(true)}>
+            <div className="relative w-full pointer-events-none">
               <Search
                 size={13}
                 className="absolute left-3 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--text-tertiary)' }}
               />
-              <input
-                id="search-input"
-                type="text"
-                className="input"
-                style={{ paddingLeft: '32px', paddingRight: '48px', fontSize: '12px' }}
-                placeholder="Search hackathons…"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-              <kbd
-                className="absolute right-3 top-1/2 -translate-y-1/2"
-                style={{
-                  fontSize: '9px',
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--text-tertiary)',
-                  background: 'var(--surface-2)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '3px',
-                  padding: '1px 4px',
-                }}
+              <div
+                className="input flex items-center justify-between text-left text-zinc-400 dark:text-zinc-500 select-none border border-zinc-200 dark:border-zinc-800"
+                style={{ paddingLeft: '34px', paddingRight: '12px', fontSize: '13px', height: '36px', display: 'flex', alignItems: 'center' }}
               >
-                ⌘K
-              </kbd>
+                <span>Search Workspace...</span>
+                <kbd
+                  className="font-mono text-[10px] px-1.5 py-0.5 rounded border bg-surface-2"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-tertiary)' }}
+                >
+                  ⌘K
+                </kbd>
+              </div>
             </div>
           </div>
 
-          {/* Theme, Notification, & Add */}
+          {/* Theme, Focus Mode, Notification, & Add */}
           <div className="flex items-center gap-2">
+            {/* Focus Mode Toggle */}
+            <button
+              onClick={() => {
+                setIsFocusMode(!isFocusMode);
+                setCenterTab('workspace'); // force workspace view
+              }}
+              className="btn-icon relative"
+              title="Toggle Focus Mode"
+              style={{
+                width: '32px', height: '32px',
+                background: isFocusMode ? 'var(--surface-3)' : 'transparent',
+                borderColor: isFocusMode ? 'var(--text-primary)' : 'transparent'
+              }}
+            >
+              {isFocusMode ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+
             <button onClick={toggleTheme} className="btn-icon" title="Switch Theme">
               {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
             </button>
@@ -613,12 +649,12 @@ export default function Dashboard() {
                   </div>
                   {activeNotifications.length === 0 ? (
                     <div className="text-center py-6">
-                      <p className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                      <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
                         No new notifications
                       </p>
                       <button
                         onClick={(e) => { e.stopPropagation(); handleTestNotification(); }}
-                        className="text-[9px] text-indigo-600 dark:text-indigo-400 mt-2 hover:underline"
+                        className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-2 hover:underline"
                       >
                         Trigger test alert
                       </button>
@@ -626,16 +662,16 @@ export default function Dashboard() {
                   ) : (
                     <div className="space-y-2 max-h-60 overflow-y-auto scrollbar-none">
                       {activeNotifications.map(n => (
-                        <div key={n.key} className="flex gap-2 p-2 rounded bg-surface-1 border border-border text-[11px]">
+                        <div key={n.key} className="flex gap-2 p-2 rounded bg-surface-1 border border-border text-xs">
                           <div className="flex-1">
-                            <span className="font-semibold text-primary block">{n.title}</span>
-                            <span className="text-[10px] block mt-0.5" style={{ color: 'var(--text-secondary)' }}>{n.body}</span>
+                            <span className="font-semibold text-primary block text-[12.5px]">{n.title}</span>
+                            <span className="text-[11px] block mt-0.5" style={{ color: 'var(--text-secondary)' }}>{n.body}</span>
                           </div>
                           <button
                             onClick={(e) => { e.stopPropagation(); handleDismissNotification(n.key); }}
                             className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 self-start p-0.5"
                           >
-                            <X size={12} />
+                            <X size={13} />
                           </button>
                         </div>
                       ))}
@@ -655,45 +691,45 @@ export default function Dashboard() {
       {/* ── Main Layout ── */}
       <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '16px' }}>
 
-        {/* Mobile Search */}
-        <div className="sm:hidden mb-4">
-          <div className="relative w-full">
+        {/* Mobile Search - triggers command palette */}
+        <div className="sm:hidden mb-4 cursor-pointer animate-fade-in" onClick={() => setIsCommandPaletteOpen(true)}>
+          <div className="relative w-full pointer-events-none">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-tertiary)' }} />
-            <input
-              type="text"
-              className="input"
-              style={{ paddingLeft: '32px' }}
-              placeholder="Search hackathons…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+            <div
+              className="input flex items-center justify-between text-left text-zinc-400 dark:text-zinc-500 select-none border border-zinc-200 dark:border-zinc-800"
+              style={{ paddingLeft: '32px', paddingRight: '12px', fontSize: '13px', height: '36px', display: 'flex', alignItems: 'center' }}
+            >
+              <span>Search Workspace... (Cmd+K)</span>
+            </div>
           </div>
         </div>
 
         {/* ── Stats Summary Grid ── */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-          {[
-            { label: 'Total Tracked', value: stats.total, icon: <CalendarIcon size={14} /> },
-            { label: 'Pinned Focus', value: stats.pinned, icon: <Star size={14} /> },
-            { label: 'Active Stages', value: stats.active, icon: <CheckCircle2 size={14} /> },
-            { label: 'Urgent Deadlines', value: stats.urgent, icon: <Flame size={14} />, alert: stats.urgent > 0 },
-          ].map(s => (
-            <div key={s.label} className="card p-3 flex items-center gap-3">
-              <span style={{ color: s.alert ? '#ef4444' : 'var(--text-secondary)' }}>{s.icon}</span>
-              <div>
-                <p style={{ fontSize: '18px', fontWeight: 600, color: s.alert && s.value > 0 ? '#ef4444' : 'var(--text-primary)', lineHeight: 1 }}>
-                  {s.value}
-                </p>
-                <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                  {s.label}
-                </p>
+        {!isFocusMode && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            {[
+              { label: 'Total Tracked', value: stats.total, icon: <CalendarIcon size={14} /> },
+              { label: 'Pinned Focus', value: stats.pinned, icon: <Star size={14} /> },
+              { label: 'Active Stages', value: stats.active, icon: <CheckCircle2 size={14} /> },
+              { label: 'Urgent Deadlines', value: stats.urgent, icon: <Flame size={14} />, alert: stats.urgent > 0 },
+            ].map(s => (
+              <div key={s.label} className="card p-4 flex items-center gap-3.5">
+                <span style={{ color: s.alert ? '#ef4444' : 'var(--text-secondary)' }}>{s.icon}</span>
+                <div>
+                  <p style={{ fontSize: '22px', fontWeight: 700, color: s.alert && s.value > 0 ? '#ef4444' : 'var(--text-primary)', lineHeight: 1 }}>
+                    {s.value}
+                  </p>
+                  <p style={{ fontSize: '13px', color: 'var(--text-tertiary)', marginTop: '2px', fontWeight: 500 }}>
+                    {s.label}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         {/* ── Urgent Warnings banner ── */}
-        {urgentEvents.length > 0 && (
+        {!isFocusMode && urgentEvents.length > 0 && (
           <div
             className="mb-5 rounded-lg px-4 py-2.5 flex items-center justify-between"
             style={{
@@ -728,38 +764,38 @@ export default function Dashboard() {
               <div className="flex gap-4">
                 <button
                   onClick={() => setCenterTab('workspace')}
-                  className="pb-2 text-xs font-bold transition-all relative"
+                  className="pb-2 text-[14px] font-bold transition-all relative"
                   style={{
                     color: centerTab === 'workspace' ? 'var(--color-accent)' : 'var(--text-secondary)'
                   }}
                 >
                   Workspace Feed
                   {centerTab === 'workspace' && (
-                    <div className="absolute bottom-0 left-0 right-0 h-[2px]" style={{ background: 'var(--color-accent)' }} />
+                    <div className="absolute bottom-0 left-0 right-0 h-[2.5px]" style={{ background: 'var(--color-accent)' }} />
                   )}
                 </button>
                 <button
                   onClick={() => setCenterTab('timeline')}
-                  className="pb-2 text-xs font-bold transition-all relative"
+                  className="pb-2 text-[14px] font-bold transition-all relative"
                   style={{
                     color: centerTab === 'timeline' ? 'var(--color-accent)' : 'var(--text-secondary)'
                   }}
                 >
                   Milestone Timeline
                   {centerTab === 'timeline' && (
-                    <div className="absolute bottom-0 left-0 right-0 h-[2px]" style={{ background: 'var(--color-accent)' }} />
+                    <div className="absolute bottom-0 left-0 right-0 h-[2.5px]" style={{ background: 'var(--color-accent)' }} />
                   )}
                 </button>
                 <button
                   onClick={() => setCenterTab('calendar')}
-                  className="pb-2 text-xs font-bold transition-all relative"
+                  className="pb-2 text-[14px] font-bold transition-all relative"
                   style={{
                     color: centerTab === 'calendar' ? 'var(--color-accent)' : 'var(--text-secondary)'
                   }}
                 >
                   Calendar Grid
                   {centerTab === 'calendar' && (
-                    <div className="absolute bottom-0 left-0 right-0 h-[2px]" style={{ background: 'var(--color-accent)' }} />
+                    <div className="absolute bottom-0 left-0 right-0 h-[2.5px]" style={{ background: 'var(--color-accent)' }} />
                   )}
                 </button>
               </div>
@@ -782,8 +818,8 @@ export default function Dashboard() {
                           onClick={() => setStatusFilter(tab)}
                           className="btn-ghost shrink-0"
                           style={{
-                            fontSize: '11px',
-                            padding: '4px 8px',
+                            fontSize: '12.5px',
+                            padding: '6px 10px',
                             fontWeight: isActive ? 600 : 400,
                             color: isActive ? 'var(--color-accent)' : 'var(--text-secondary)',
                             background: isActive ? 'var(--surface-2)' : 'transparent',
@@ -800,8 +836,8 @@ export default function Dashboard() {
                   {/* Format & view mode toggles */}
                   <div className="flex w-full md:w-auto items-center justify-between md:justify-end gap-2 shrink-0">
                     <select
-                      className="select text-[11px]"
-                      style={{ padding: '4px 20px 4px 6px' }}
+                      className="select"
+                      style={{ padding: '6px 28px 6px 10px', fontSize: '13px' }}
                       value={modeFilter}
                       onChange={e => setModeFilter(e.target.value as 'All' | 'Online' | 'Offline' | 'Hybrid')}
                     >
@@ -1133,6 +1169,124 @@ export default function Dashboard() {
               >
                 Save Changes
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Command Palette (Cmd + K Overlay) ── */}
+      {isCommandPaletteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/60 backdrop-blur-[1.5px]"
+          onClick={() => setIsCommandPaletteOpen(false)}
+        >
+          <div
+            className="w-full flex flex-col bg-surface-0 border rounded-lg shadow-2xl overflow-hidden max-w-lg"
+            style={{
+              borderColor: 'var(--border)',
+              animation: 'modal-in 120ms ease-out',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Search Header */}
+            <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b" style={{ borderColor: 'var(--border)' }}>
+              <Search size={15} style={{ color: 'var(--text-tertiary)' }} />
+              <input
+                type="text"
+                autoFocus
+                placeholder="Search hackathons, tasks, or type actions..."
+                className="flex-1 bg-transparent border-none outline-none text-[13.5px]"
+                style={{ color: 'var(--text-primary)' }}
+                value={commandSearchQuery}
+                onChange={e => setCommandSearchQuery(e.target.value)}
+              />
+              <button
+                onClick={() => setIsCommandPaletteOpen(false)}
+                className="text-[10px] font-mono border px-1.5 py-0.5 rounded bg-surface-2"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-tertiary)' }}
+              >
+                ESC
+              </button>
+            </div>
+
+            {/* Results Body */}
+            <div className="max-h-[360px] overflow-y-auto p-2 space-y-3.5 scrollbar-none">
+              {/* Quick Actions List */}
+              <div className="space-y-1">
+                <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider px-2.5 py-1">
+                  Quick Actions
+                </p>
+                {[
+                  { label: 'Create New Hackathon Event', action: () => { setIsCommandPaletteOpen(false); openAdd(); } },
+                  { label: 'Go to Project Kanban Board', action: () => { router.push('/board'); } },
+                  { label: 'Toggle Focus Mode', action: () => { setIsCommandPaletteOpen(false); setIsFocusMode(prev => !prev); } },
+                  { label: 'Toggle Interface Theme (Dark/Light)', action: () => { setIsCommandPaletteOpen(false); toggleTheme(); } },
+                ]
+                  .filter(a => !commandSearchQuery || a.label.toLowerCase().includes(commandSearchQuery.toLowerCase()))
+                  .map((a, idx) => (
+                    <button
+                      key={idx}
+                      onClick={a.action}
+                      className="w-full text-left text-xs px-2.5 py-2 hover:bg-surface-2 rounded font-semibold transition-colors flex items-center justify-between"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <span>{a.label}</span>
+                      <span className="text-[10px] opacity-40 font-mono">Action</span>
+                    </button>
+                  ))}
+              </div>
+
+              {/* Matched Hackathons */}
+              {commandSearchQuery.trim() !== '' && (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider px-2.5 py-1">
+                    Hackathons
+                  </p>
+                  {events
+                    .filter(e => e.event_name.toLowerCase().includes(commandSearchQuery.toLowerCase()) || e.organizer.toLowerCase().includes(commandSearchQuery.toLowerCase()))
+                    .slice(0, 5)
+                    .map(e => (
+                      <div
+                        key={e.id}
+                        onClick={() => { setIsCommandPaletteOpen(false); openEdit(e); }}
+                        className="cursor-pointer text-left text-xs px-2.5 py-2 hover:bg-surface-2 rounded font-semibold transition-colors flex items-center justify-between"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <span>{e.event_name}</span>
+                        <span className="text-[10px] opacity-40 font-mono">{e.status}</span>
+                      </div>
+                    ))}
+                  {events.filter(e => e.event_name.toLowerCase().includes(commandSearchQuery.toLowerCase())).length === 0 && (
+                    <p className="text-[11px] text-zinc-400 dark:text-zinc-500 px-2.5 py-1 italic">No matching hackathons found</p>
+                  )}
+                </div>
+              )}
+
+              {/* Matched Board Tasks */}
+              {commandSearchQuery.trim() !== '' && (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider px-2.5 py-1">
+                    Tasks
+                  </p>
+                  {boardCards
+                    .filter(c => c.title.toLowerCase().includes(commandSearchQuery.toLowerCase()) || (c.description && c.description.toLowerCase().includes(commandSearchQuery.toLowerCase())))
+                    .slice(0, 5)
+                    .map(c => (
+                      <div
+                        key={c.id}
+                        onClick={() => { window.location.href = '/board'; }}
+                        className="cursor-pointer text-left text-xs px-2.5 py-2 hover:bg-surface-2 rounded font-semibold transition-colors flex items-center justify-between"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <span>{c.title}</span>
+                        <span className="text-[10px] opacity-40 font-mono capitalize">{c.status}</span>
+                      </div>
+                    ))}
+                  {boardCards.filter(c => c.title.toLowerCase().includes(commandSearchQuery.toLowerCase())).length === 0 && (
+                    <p className="text-[11px] text-zinc-400 dark:text-zinc-500 px-2.5 py-1 italic">No matching tasks found</p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

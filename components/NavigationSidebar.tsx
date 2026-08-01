@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard } from 'lucide-react';
 
-const TrelloIcon = ({ size = 18 }: { size?: number }) => (
+const TrelloIcon = ({ size = 20 }: { size?: number }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     width={size}
@@ -14,7 +14,7 @@ const TrelloIcon = ({ size = 18 }: { size?: number }) => (
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="2"
+    strokeWidth="2.5"
     strokeLinecap="round"
     strokeLinejoin="round"
     className="shrink-0"
@@ -29,58 +29,65 @@ export default function NavigationSidebar() {
   const pathname = usePathname();
 
   const navItems = [
-    { href: '/', label: 'Workspace', icon: <LayoutDashboard size={18} /> },
-    { href: '/board', label: 'Task Board', icon: <TrelloIcon size={18} /> }
+    { href: '/', label: 'Workspace', icon: <LayoutDashboard size={20} /> },
+    { href: '/board', label: 'Task Board', icon: <TrelloIcon size={20} /> }
   ];
 
   return (
     <>
-      {/* Desktop Left Sidebar: hidden on mobile, visible from sm (640px) up */}
+      {/* Desktop Collapsible Left Sidebar: hidden below md (768px) */}
       <aside
-        className="hidden sm:flex flex-col h-screen sticky top-0 shrink-0 border-r"
+        className="hidden md:flex flex-col h-screen sticky top-0 shrink-0 border-r z-45 transition-all duration-300 ease-in-out w-[72px] hover:w-[220px] group bg-surface-0 border-zinc-200 dark:border-zinc-800/80 overflow-hidden"
         style={{
-          width: '200px',
           background: 'var(--surface-0)',
           borderColor: 'var(--border)',
         }}
       >
         {/* Brand header */}
-        <div className="flex items-center gap-2.5 px-5 h-[52px] border-b" style={{ borderColor: 'var(--border)' }}>
+        <div className="flex items-center gap-3.5 px-5 h-[58px] border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
           <div
+            className="shrink-0"
             style={{
-              width: '20px', height: '20px',
+              width: '24px', height: '24px',
               background: 'var(--color-accent)',
               borderRadius: '4px',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
           >
-            <span style={{ color: '#fff', fontSize: '10px', fontWeight: 800 }}>W</span>
+            <span style={{ color: 'var(--color-accent-text)', fontSize: '12px', fontWeight: 800 }}>W</span>
           </div>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', letterSpacing: '-0.015em' }}>
+          <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 font-bold text-[14.5px] truncate" style={{ color: 'var(--text-primary)', letterSpacing: '-0.015em' }}>
             WorkspaceHub
           </span>
         </div>
 
-        {/* Workspace Switcher */}
-        <div className="px-3 pt-4 pb-2">
-          <label className="label uppercase text-[9px] px-2 tracking-wider" style={{ color: 'var(--text-tertiary)' }}>
+        {/* Workspace Switcher Section */}
+        <div className="px-3 pt-4 pb-2 shrink-0">
+          <label className="label uppercase text-[10px] px-2 tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300 truncate">
             Workspace
           </label>
           <div className="relative mt-1">
-            <select
-              className="select w-full text-xs font-semibold"
-              style={{
-                paddingTop: '5px',
-                paddingBottom: '5px',
-                background: 'var(--surface-1)',
-                borderColor: 'var(--border)'
-              }}
-              defaultValue="summer-2026"
-            >
-              <option value="summer-2026">Summer 2026</option>
-              <option value="fall-2026">Fall Term 2026</option>
-              <option value="side-projects">Side Projects</option>
-            </select>
+            {/* Collapsed view indicator */}
+            <div className="w-10 h-8 flex items-center justify-center bg-surface-2 border rounded font-bold text-xs group-hover:hidden mx-auto" style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--text-secondary)' }}>
+              S
+            </div>
+            {/* Expanded switcher */}
+            <div className="hidden group-hover:block">
+              <select
+                className="select w-full text-xs font-semibold"
+                style={{
+                  paddingTop: '6px',
+                  paddingBottom: '6px',
+                  background: 'var(--surface-1)',
+                  borderColor: 'var(--border)'
+                }}
+                defaultValue="summer-2026"
+              >
+                <option value="summer-2026">Summer 2026</option>
+                <option value="fall-2026">Fall Term 2026</option>
+                <option value="side-projects">Side Projects</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -92,38 +99,40 @@ export default function NavigationSidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center gap-2.5 px-3 py-2 rounded text-xs font-semibold transition-colors cursor-pointer"
+                className="flex items-center gap-3.5 px-3 py-2.5 rounded text-[13.5px] font-semibold transition-colors cursor-pointer"
                 style={{
                   color: isActive ? 'var(--color-accent)' : 'var(--text-secondary)',
                   background: isActive ? 'var(--surface-2)' : 'transparent',
                 }}
               >
-                <span style={{ color: isActive ? 'var(--color-accent)' : 'var(--text-secondary)' }}>
+                <span className="shrink-0 flex items-center justify-center w-10 sm:w-auto" style={{ color: isActive ? 'var(--color-accent)' : 'var(--text-secondary)' }}>
                   {item.icon}
                 </span>
-                <span>{item.label}</span>
+                <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 truncate">
+                  {item.label}
+                </span>
               </Link>
             );
           })}
         </nav>
 
         {/* Info / Footer Section */}
-        <div className="p-4 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-stone-300 dark:bg-zinc-800 flex items-center justify-center text-[10px] font-bold text-stone-700 dark:text-stone-300">
+        <div className="p-4 border-t space-y-3 shrink-0" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-stone-300 dark:bg-zinc-800 flex items-center justify-center text-[12px] font-bold text-stone-700 dark:text-stone-300 shrink-0 mx-auto group-hover:mx-0">
               U
             </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>User Profile</p>
-              <p className="text-[9px] truncate" style={{ color: 'var(--text-tertiary)' }}>student@hackathon.dev</p>
+            <div className="min-w-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 truncate">
+              <p className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>User Profile</p>
+              <p className="text-[10px] truncate" style={{ color: 'var(--text-tertiary)' }}>student@hackathon.dev</p>
             </div>
           </div>
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation Bar: visible only on mobile (below 640px) */}
+      {/* Mobile Bottom Navigation Bar: visible only on mobile (below md/768px) */}
       <nav
-        className="sm:hidden fixed bottom-0 left-0 right-0 z-40 border-t flex justify-around items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t flex justify-around items-center"
         style={{
           height: '56px',
           background: 'var(--surface-0)',
@@ -137,7 +146,7 @@ export default function NavigationSidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className="flex flex-col items-center justify-center flex-1 py-1 text-[10px] font-semibold transition-colors"
+              className="flex flex-col items-center justify-center flex-1 py-1 text-[11.5px] font-semibold transition-colors"
               style={{
                 color: isActive ? 'var(--color-accent)' : 'var(--text-secondary)',
               }}
